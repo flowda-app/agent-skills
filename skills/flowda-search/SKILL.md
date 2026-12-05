@@ -83,7 +83,10 @@ dictionaries (the language codes are case-sensitive).
 - `extract_options` only takes effect with `extract_content: true`: `formats`
   (`markdown`, `raw_html`, `clean_html`, `links`), `only_main_content`,
   `include_tags`, `exclude_tags`, `advanced_mode`, `max_age_ms`, `timeout_ms`,
-  `wait_for_ms`. `url`, `country` and `headers` are not accepted inside it.
+  `wait_for_ms`. `url`, `country` and `headers` are not accepted inside it, and the
+  `json` format is not available here: `extract_options.formats` takes those four
+  values only. To get structured fields from one result, run `flowda_extract` on its
+  URL with `formats: ["json"]` and `json_options` (a separately billed call).
 
 ## Read the result
 

@@ -31,7 +31,7 @@ Only `flowda_account` and the three dictionaries legitimately omit the field.
 | `14000` | 500 | Storage unavailable | Report it; contact flowda if it persists | Transient, but never blind |
 | `16000` | 502 | The fetch service failed | Report it with the `request_id` | Transient, but never blind |
 | `16001` | 504 | The fetch service did not answer in time | Report it; the fetch may already have run and been billed | No blind retry |
-| `16002` | 400 | The fetch service rejected the request | Fix what `details` names. For extract: `EXTRACTION_SELECTION_EMPTY` (`exclude_tags` removed all body text) or `EXTRACTION_OUTPUT_TOO_LARGE` (reduce `formats`). For templates: unknown `template_id`, unsupported query parameter, invalid field | No — fix the request |
+| `16002` | 400 | The fetch service rejected the request | Fix what `details` names. For extract: `EXTRACTION_SELECTION_EMPTY` (`exclude_tags` removed all body text) or `EXTRACTION_OUTPUT_TOO_LARGE` (reduce `formats`); for `formats: ["json"]` also `JSON_OPTIONS_MISSING` (`json_options` omitted, or neither `schema` nor `prompt` had content) and `JSON_SCHEMA_INVALID` (the schema was rejected — the message names the position). For templates: unknown `template_id`, unsupported query parameter, invalid field | No — fix the request |
 | `16003` | 429 | The fetch service is rate limiting | Reduce concurrency and back off. The fetch may have been attempted, so confirm before retrying a billed call | Transient, but never blind |
 | `16004` | 402 | The fetch service has no credits left | Contact flowda to top up; retrying cannot help | No |
 | `16005` | 503 | The fetch service is unreachable | Report it with the `request_id` | Transient, but never blind |
@@ -70,6 +70,16 @@ loop, invalid redirect, non-routable address), `TARGET_ALL_ENGINES_FAILED` (ever
 retrieval engine failed, or the page has no readable content — a JavaScript-only page
 also lands here: the documented remedy is to retry with `advanced_mode`),
 `TARGET_UNSUPPORTED_FILE_TYPE` (a file type flowda does not deliver), `UNKNOWN_ERROR`.
+
+A `json` extraction is the one place where "extracted nothing" is **not** an error: the
+call is HTTP 200 with `data.success: true`, `data.outputs.json: null` and a
+`data.warning` — `json_extraction_failed`, `json_missing_required_fields: <path>`,
+`json_unverified_fields: <path>`, `json_list_may_be_incomplete` or
+`json_input_truncated`. It is still billed, so report it as a partial result, quote the
+warning, and never present it as a failed fetch or retry it as one. The two real
+`json` rejections are the `16002` codes listed above; sending `json_options` without
+`json` in `formats` is rejected the same way — `16002`, with
+`The request body is invalid(body.json_options)` in `details`, and nothing is fetched or billed.
 
 **template**: `TARGET_SITE_ERROR`, `TARGET_DNS_ERROR`, `TARGET_TIMEOUT`,
 `TARGET_SSL_ERROR`, `TARGET_ALL_ENGINES_FAILED`, `TEMPLATE_MISMATCH` (the page no
@@ -127,3 +137,9 @@ Examples:
 > The request was rejected before fetching (`16002`): "Unknown template_id
 > \"walmart_productt\"". Fix the template id — `flowda_templates_list` has the current
 > ids — and call again.
+
+> The JSON extraction of `https://example.com/products/widget` found nothing
+> (`json_extraction_failed`). The API reports that as a success: the page was fetched,
+> the call was billed, `request_id` `req_…`. So this is not a failure to retry blindly —
+> if the data matters, narrow the schema or the prompt first, and say that the next
+> call is billed again.

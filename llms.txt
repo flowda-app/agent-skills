@@ -14,7 +14,7 @@
 ## Skills
 
 - [flowda](https://github.com/flowda-app/agent-skills/blob/main/skills/flowda/SKILL.md): router — which capability to use, what it costs, how failures and scopes work.
-- [flowda-extract](https://github.com/flowda-app/agent-skills/blob/main/skills/flowda-extract/SKILL.md): fetch one known page as markdown, links, raw HTML or clean HTML.
+- [flowda-extract](https://github.com/flowda-app/agent-skills/blob/main/skills/flowda-extract/SKILL.md): fetch one known page as markdown, links, raw HTML or clean HTML, or extract structured JSON fields against a schema or a prompt.
 - [flowda-search](https://github.com/flowda-app/agent-skills/blob/main/skills/flowda-search/SKILL.md): search the web, news, shopping or scholar indexes; billed per result.
 - [flowda-map](https://github.com/flowda-app/agent-skills/blob/main/skills/flowda-map/SKILL.md): enumerate a site's URLs before extracting.
 - [flowda-template](https://github.com/flowda-app/agent-skills/blob/main/skills/flowda-template/SKILL.md): run a maintained Amazon or Walmart extraction template.

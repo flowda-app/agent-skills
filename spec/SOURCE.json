@@ -1,8 +1,10 @@
 {
   "source": "https://openapi.flowda.ai/v1/openapi.json",
-  "fetched_at": "2026-11-07T08:37:46+00:00",
-  "sha256": "5e6072db6c10c67183b6f4164096c8d65cd152a17167693da046c3fbb8e2d6c1",
+  "generated_from": "flowda-web-openapi 1.3.0 · docs/openapi.json (internal/router/assets/developer-openapi.yaml)",
+  "note": "The live document still answers 1.2.0, which has no `json` format, so the snapshot was written with `sync_contract.py --file` from the 1.3.0 document generated in the flowda-web-openapi checkout. Two operations that document adds but the hosted MCP gateway does not expose were dropped, together with their two schemas, so the snapshot keeps matching scripts/tool_map.py: GET /v1/replay/{request_id} (ReplayData) and GET /v1/credits/balance (CreditsBalanceData). Everything else is the published 1.3.0 text verbatim; the shared `components.responses` vocabulary is untouched, so Error410 stays defined although no remaining path uses it.",
+  "fetched_at": "2026-12-05T06:22:37+00:00",
+  "sha256": "5d66e3748d192edeb3359d0bbfd441f21421b5533dbf5ca2e05cc999a06adab1",
   "openapi": "3.0.3",
-  "api_version": "1.1.0",
+  "api_version": "1.3.0",
   "operations": 20
 }

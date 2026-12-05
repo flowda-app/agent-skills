@@ -106,7 +106,7 @@ returns 403 with code `12015` and `data.required_scope` naming the missing scope
 | Skill | Use it when |
 | --- | --- |
 | `flowda` | Routing. Which capability fits, what it costs, how errors and scopes work, which dictionaries to use. Start here. |
-| `flowda-extract` | Read one page as markdown, raw HTML, clean HTML or links. |
+| `flowda-extract` | Read one page as markdown, raw HTML, clean HTML or links, or extract structured JSON fields against a schema or a prompt. |
 | `flowda-search` | Search the web (billed per result), optionally extracting each result inline. |
 | `flowda-map` | List the URLs of a site, with sitemap, domain-filter and limit controls. |
 | `flowda-template` | Run one of the six published Amazon / Walmart extraction templates: list, get, run. |

@@ -1,6 +1,6 @@
 ---
 name: flowda-extract
-description: Fetch, read or scrape one known public web page and return its content as markdown, links, raw HTML or clean HTML, with optional main-content extraction, cache control, custom headers, a post-load wait and an egress region. Use when the user gives a URL or says "fetch this page", "read/scrape this page", "get the text of this article", "get the links from this page", or when you need one page's content before deciding what to do next. Not for enumerating a whole site's URLs (use flowda_map), not for sites with a maintained template such as Amazon or Walmart product, search, bestsellers or category pages (use flowda_template), and not for discovering an unknown site from a topic or keyword (use flowda_search).
+description: Fetch, read or scrape one known public web page and return its content as markdown, links, raw HTML, clean HTML or structured JSON fields extracted against a schema or a plain-language prompt, with optional main-content extraction, cache control, custom headers, a post-load wait and an egress region. Use when the user gives a URL or says "fetch this page", "read/scrape this page", "get the text of this article", "get the links from this page", "pull the price and stock out of this page" (use the json format), or when you need one page's content before deciding what to do next. Not for enumerating a whole site's URLs (use flowda_map), not for sites with a maintained template such as Amazon or Walmart product, search, bestsellers or category pages (use flowda_template), and not for discovering an unknown site from a topic or keyword (use flowda_search).
 ---
 
 # flowda_extract
@@ -70,6 +70,24 @@ harvesting URLs; it is smaller than the page text. Ask for `raw_html` or
 preserve structure — because that inflates the result. Never repeat a format.
 `outputs` contains exactly the keys you requested.
 
+`json` is the fifth format and a different kind of answer: fields, not a page, and it
+always travels with `json_options`. Use it when the caller needs data to work with
+("what is the price", "list the products on this page") rather than text to read.
+
+- `json_options.schema` — a JSON Schema (root object or array, up to 128 KiB) when you
+  know the shape: the result carries the keys and types you described, and a missing
+  required field is reported as a `json_missing_required_fields: <path>` warning.
+- `json_options.prompt` — a plain-language description (up to 8192 bytes) when the page
+  varies or the user described the fields in words; it gives no type guarantee.
+- Send both when the shape matters and the page is messy; at least one must carry
+  content, and `json_options` without `json` in `formats` is rejected.
+
+JSON is a *soft* result: `outputs.json` may be `null` while the call still succeeded
+and was billed. Read `data.warning` (`json_extraction_failed`,
+`json_missing_required_fields: <path>`, `json_unverified_fields: <path>`,
+`json_list_may_be_incomplete`, `json_input_truncated`) and report a partial result as
+partial. The surcharge is 3 credits: see below.
+
 `only_main_content` defaults to `true` and keeps the article body, dropping
 navigation, footers and sidebars. Set it to `false` when the page's value is in
 its layout: menus, listing pages, sidebars, footer contact details.
@@ -82,7 +100,9 @@ exclusions remove all body text the call is rejected with `16002`
 ## Cache, cost and freshness
 
 Cost is 1 credit on a cache hit, otherwise 1, 3 or 5 credits depending on the
-strategy used (`X1`, `X2`, `X3`). Read `data.meta.cache_hit`,
+strategy used (`X1`, `X2`, `X3`), plus 3 when `formats` contains `json` — so 4, 6 or
+8. The JSON surcharge is charged once the page has been fetched, whether or not the
+extraction produced data, and a JSON cache hit costs 4. Read `data.meta.cache_hit`,
 `data.meta.strategy_used` and `data.credits_used` to see what actually happened.
 
 `max_age_ms` defaults to 48 hours (`172800000`): a younger snapshot is reused
@@ -125,6 +145,9 @@ list here.
 - `data.outputs` holds exactly the requested formats. `""` means requested and
   produced but nothing matched; `null` means requested but not producible. They
   are different — do not report both as an empty page.
+- `data.outputs.json` is an object, an array (when the schema's root is an array) or
+  `null`. `null` plus `data.warning` is a **successful** call that found nothing —
+  quote the warning and the `credits_used`, and do not retry it as if it had failed.
 - `data.meta.result.final_url` differs from the URL you sent when the site
   redirects; `data.meta.result.status_code` is the target site's status and may be
   `null`, so never assume 200 from a successful call.
@@ -138,7 +161,12 @@ A platform failure arrives as HTTP 200 with `data.success: false` and a
 treat an unrecognised code like `UNKNOWN_ERROR`.
 
 A rejected request comes back with HTTP 400 and code `16002`; `details` names the
-offending field. Fix the request from `details` instead of guessing.
+offending field. Fix the request from `details` instead of guessing. Two of those
+rejections belong to `json` and both mean nothing was fetched or billed:
+`JSON_OPTIONS_MISSING` (`json_options` was omitted, or neither `schema` nor `prompt`
+carried content) and `JSON_SCHEMA_INVALID` (the schema was rejected; the message
+names the position). A JSON extraction that found nothing is **not** one of these —
+that is the soft result described above.
 
 Never retry after a timeout or a dropped connection: the fetch may already have
 run and been billed. Report the envelope `request_id`, say the outcome is

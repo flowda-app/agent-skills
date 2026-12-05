@@ -6,7 +6,7 @@
 | --- | --- |
 | `flowda_account`, `flowda_regions`, `flowda_search_countries`, `flowda_search_languages` | 0 |
 | `flowda_templates_list`, `flowda_templates_get` | 0 (metadata; still written to the call log) |
-| `flowda_extract` | 1 on a cache hit; 1 / 3 / 5 on a miss, by the strategy used (`data.meta.strategy_used`: `X1` / `X2` / `X3`) |
+| `flowda_extract` | 1 on a cache hit; 1 / 3 / 5 on a miss, by the strategy used (`data.meta.strategy_used`: `X1` / `X2` / `X3`). **+3 when `formats` contains `json`**, so 4 / 6 / 8 |
 | `flowda_template` | flat 5 per execution, including a successful but empty result; 0 when the execution failed |
 | `flowda_search` | per returned result; 0 when nothing is returned. Inline extraction (`extract_content: true`) is billed as well; `data.credits_used` is the total |
 | `flowda_map` | by discovery volume; `data.credits_used` reports the charge and is absent when nothing was billed |
@@ -16,6 +16,13 @@
 the user instead of quoting an estimate. The gateway pre-charges an estimate (1 credit
 for most calls, 5 for `flowda_template`; the zero-cost catalogue reads are pre-charged
 1 for quota accounting only) to reserve quota; the estimate is not the charge.
+
+The extract JSON surcharge is **3 credits, once per call**, added whenever `formats`
+contains `json`: 1 + 3 = 4 on a cache hit, and 4 / 6 / 8 when the strategy is `X1` /
+`X2` / `X3`. It is charged as soon as the page has been fetched, so a JSON extraction
+that produced nothing (`outputs.json: null` with a `data.warning`) costs exactly as
+much as a successful one. A cache hit does not avoid the surcharge: the same page
+costs 4 credits whether it came from a snapshot or from a fresh fetch at `X1`.
 
 ## Free calls
 
@@ -106,8 +113,8 @@ there is no idempotency key.
 3. **Prefer the cache.** Leave `max_age_ms` at its default unless the user needs
    freshness, and do not send `headers` unless the target truly needs them.
 4. **Don't fan out.** `flowda_map` can return thousands of URLs and each extract costs
-   1–5 credits; map, then extract only the URLs the user asked about, and tell them the
-   size of the list before fetching many pages.
+   1–5 credits (4–8 with `json`); map, then extract only the URLs the user asked about,
+   and tell them the size of the list before fetching many pages.
 5. **Budget a search.** `max_results` is an upper bound — keep it small, and add
    `extract_content: true` only when the content of the results is what the user wants.
 6. **Check free dictionaries, not the paid endpoint.** A wrong `country`/`language`

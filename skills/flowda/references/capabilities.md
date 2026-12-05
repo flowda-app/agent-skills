@@ -5,7 +5,7 @@ Pick by what the user already has, not by which tool sounds closest.
 
 | Capability | Answers | Returns | Cost | Use something else when |
 | --- | --- | --- | --- | --- |
-| `flowda_extract` | "What does this page say?" | The page in the formats you asked for: `markdown`, `raw_html`, `clean_html`, `links` | 1 on a cache hit, else 1 / 3 / 5 by strategy | The URL is unknown (search) or the site is a supported retailer with a template (template) |
+| `flowda_extract` | "What does this page say?" (or "pull these fields out of it") | The page in the formats you asked for: `markdown`, `raw_html`, `clean_html`, `links`, or `json` — structured fields shaped by `json_options.schema` / `json_options.prompt` | 1 on a cache hit, else 1 / 3 / 5 by strategy; +3 when `json` is requested (4 / 6 / 8) | The URL is unknown (search) or the site is a supported retailer with a template (template) |
 | `flowda_search` | "What is out there about X?" | Result list: `position`, `title`, `url`, `snippet` (plus `date` for news), optionally each result's extracted content | Per returned result; 0 when nothing is returned | The user already named the URL (extract) or wants one site's URL list (map) |
 | `flowda_map` | "Which pages exist on this site?" | `{url, title?, description?}` entries | By discovery volume | The user wants page content (extract) or links about a topic (search) |
 | `flowda_template` | "Give me the structured fields for this Amazon/Walmart page" | Records shaped by the template's output schema; `meta.fields` describes them | Flat 5, even when the result is empty | The site is not a supported template site (extract) |
@@ -15,10 +15,15 @@ Pick by what the user already has, not by which tool sounds closest.
 
 **extract** — `data.outputs` holds exactly the formats you requested. An empty string
 means "produced, but nothing matched"; `null` means "requested, but could not be
-produced". `data.meta.strategy_used` (`X1`/`X2`/`X3`) is what drives the price,
-`data.meta.cache_hit` says whether a snapshot was reused, and
-`data.meta.result.status_code` is the **target site's** status (possibly `null`) —
-compare `data.meta.result.final_url` with the URL you sent to spot a redirect.
+produced". `json` is the exception: `data.outputs.json` is an object, an array (when
+the schema's root is an array) or `null`, and a `null` result is a **success** that was
+billed — `data.warning` explains it (`json_extraction_failed`,
+`json_missing_required_fields: <path>`, `json_unverified_fields: <path>`,
+`json_list_may_be_incomplete`, `json_input_truncated`). `data.meta.strategy_used`
+(`X1`/`X2`/`X3`) is what drives the price, `data.meta.cache_hit` says whether a
+snapshot was reused, and `data.meta.result.status_code` is the **target site's** status
+(possibly `null`) — compare `data.meta.result.final_url` with the URL you sent to spot
+a redirect.
 
 **search** — `data.outputs` is an array of results; `data.meta.count` is how many came
 back. Zero results is a success (`outputs: null`, `count: 0`). With
@@ -71,7 +76,9 @@ diff. Details and traps: [watch-lifecycle.md](watch-lifecycle.md).
 4. **"Pull the price and stock for this Amazon ASIN."** → `flowda_templates_list` →
    `flowda_templates_get` (find the identifier key, e.g. `asin`) → `flowda_template`.
    Flat 5 credits, one record. *Near miss:* `flowda_extract` on the product page: it
-   returns a page representation, not the template's typed fields, and costs 1 / 3 / 5.
+   returns a page representation — or, with `formats: ["json"]` and a schema, a
+   best-effort extraction of the fields you name, but never the template's maintained
+   contract — and costs 1 / 3 / 5, plus 3 for `json`.
 5. **"Get me everything on amazon.com about X."** → `flowda_templates_list` to see
    whether a search/category template covers it; if not, `flowda_search` restricted to
    that site's results, or `flowda_extract` on the specific page. Take template ids only
