@@ -12,6 +12,11 @@
 | `flowda_map` | by discovery volume; `data.credits_used` reports the charge and is absent when nothing was billed |
 | watch tools | about 1 credit per call; `flowda_watch_run_check` is a real fetch at 1 / 3 / 5, and 0 when the fetch failed |
 
+A **failed** call costs nothing: a platform failure (HTTP 200 with `data.success: false`,
+for example `TARGET_NO_CONTENT`) and a rejected or timed-out request carry no `credits_used`.
+The exception is a JSON extraction that succeeded with `outputs.json: null` — that is a
+success and is billed like any other JSON extraction.
+
 `data.credits_used` in the result is the truth for what this call cost — read it back to
 the user instead of quoting an estimate. The gateway pre-charges an estimate (1 credit
 for most calls, 5 for `flowda_template`; the zero-cost catalogue reads are pre-charged

@@ -69,7 +69,7 @@ could not be resolved), `TARGET_SSL_ERROR`, `TARGET_SITE_ERROR` (unreachable, re
 loop, invalid redirect, non-routable address), `TARGET_ALL_ENGINES_FAILED` (every
 retrieval engine failed, or the page has no readable content — a JavaScript-only page
 also lands here: the documented remedy is to retry with `advanced_mode`),
-`TARGET_UNSUPPORTED_FILE_TYPE` (a file type flowda does not deliver), `UNKNOWN_ERROR`.
+`TARGET_NO_CONTENT` (the page was fetched but had nothing extractable — an empty shell, often a\nclient-rendered page whose text never appeared: try `advanced_mode`, `wait_for_ms`, or another URL),\n`TARGET_UNSUPPORTED_FILE_TYPE` (a file type flowda does not deliver), `UNKNOWN_ERROR`.\n\nA platform failure is **not billed**: the body carries no `credits_used`, so a failed call costs\nnothing and there is nothing to check in the console. Do not tell the user to look for a charge.
 
 A `json` extraction is the one place where "extracted nothing" is **not** an error: the
 call is HTTP 200 with `data.success: true`, `data.outputs.json: null` and a
