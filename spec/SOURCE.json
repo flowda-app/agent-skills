@@ -1,9 +1,9 @@
 {
   "source": "https://openapi.flowda.ai/v1/openapi.json",
   "generated_from": "flowda-web-openapi 1.3.0 · docs/openapi.json (internal/router/assets/developer-openapi.yaml)",
-  "note": "The live document still answers 1.2.0, which has no `json` format, so the snapshot was written with `sync_contract.py --file` from the 1.3.0 document generated in the flowda-web-openapi checkout. Two operations that document adds but the hosted MCP gateway does not expose were dropped, together with their two schemas, so the snapshot keeps matching scripts/tool_map.py: GET /v1/replay/{request_id} (ReplayData) and GET /v1/credits/balance (CreditsBalanceData). Everything else is the published 1.3.0 text verbatim; the shared `components.responses` vocabulary is untouched, so Error410 stays defined although no remaining path uses it.",
-  "fetched_at": "2026-12-05T06:22:37+00:00",
-  "sha256": "5d66e3748d192edeb3359d0bbfd441f21421b5533dbf5ca2e05cc999a06adab1",
+  "note": "The live document still answers 1.2.0, which has no `json` format, so the snapshot was written with `sync_contract.py --file` from the 1.3.0 document generated in the flowda-web-openapi checkout. Two operations that document adds but the hosted MCP gateway does not expose were dropped, together with their two schemas, so the snapshot keeps matching scripts/tool_map.py: GET /v1/replay/{request_id} (ReplayData) and GET /v1/credits/balance (CreditsBalanceData). Everything else is the published 1.3.0 text verbatim; the shared `components.responses` vocabulary is untouched, so Error410 stays defined although no remaining path uses it. 2026-12-07: the extract platform-code list gained `TARGET_NO_CONTENT` and the Billing section gained the 'failed calls are not billed' bullet in flowda-web-openapi's spec; this snapshot was patched with the same text so the skill references and the public contract agree.",
+  "fetched_at": "2026-12-07T03:41:26+00:00",
+  "sha256": "379744e6d4c5f0264c96a8346b3ed84700fea8db144fb23a91caae8fbb79e3c7",
   "openapi": "3.0.3",
   "api_version": "1.3.0",
   "operations": 20

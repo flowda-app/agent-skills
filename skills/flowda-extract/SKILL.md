@@ -154,11 +154,12 @@ list here.
 
 ## When it fails
 
-A platform failure arrives as HTTP 200 with `data.success: false` and a
-`data.code`: `TARGET_TIMEOUT`, `TARGET_DNS_ERROR`, `TARGET_SSL_ERROR`,
-`TARGET_SITE_ERROR`, `TARGET_ALL_ENGINES_FAILED`,
-`TARGET_UNSUPPORTED_FILE_TYPE`, or `UNKNOWN_ERROR`. Report the code and message;
-treat an unrecognised code like `UNKNOWN_ERROR`.
+A platform failure arrives as HTTP 200 with `data.success: false` and a `data.code`:
+`TARGET_TIMEOUT`, `TARGET_DNS_ERROR`, `TARGET_SSL_ERROR`, `TARGET_SITE_ERROR`,
+`TARGET_ALL_ENGINES_FAILED`, `TARGET_NO_CONTENT` (fetched but nothing extractable —
+an empty shell: try `advanced_mode`, `wait_for_ms`, or another URL),
+`TARGET_UNSUPPORTED_FILE_TYPE`, or `UNKNOWN_ERROR`. Report the code; **nothing is
+billed** (no `credits_used`), so never send the user to check a charge.
 
 A rejected request comes back with HTTP 400 and code `16002`; `details` names the
 offending field. Fix the request from `details` instead of guessing. Two of those
