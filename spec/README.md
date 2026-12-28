@@ -13,7 +13,9 @@ network at review time:
 `SOURCE.json` records where the copy came from, when it was fetched, and its
 SHA-256; every generated reference file embeds the first 16 hex characters of that
 digest, so a diff of a generated file points at the document revision that caused
-it.
+it. The digest is taken over the bytes on disk, so `.gitattributes` pins the
+snapshot to LF line endings: a CRLF checkout (for example `core.autocrlf=true` on
+Windows) would otherwise change the digest and fail the release gate.
 
 ## Refreshing
 
