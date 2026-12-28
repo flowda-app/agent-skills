@@ -8,7 +8,7 @@ exception), so this file is a fallback for raw-HTTP calls and for reading a
 
 ### `flowda_template` · `POST /v1/scripts/{script_id}`
 
-Scope `extract` · `/v1` budget 130s · gateway pre-charge 5 credit.
+Scope `extract` · `/v1` budget 130s · no fixed pre-charge: billed the result's `credits_used`.
 
 | field | in | type | required | notes |
 | --- | --- | --- | --- | --- |
@@ -49,7 +49,7 @@ MCP: pass the request body as the tool's `params` argument (an object) next to t
 
 ### `flowda_templates_list` · `GET /v1/scripts`
 
-Scope `extract` · `/v1` budget 30s · gateway pre-charge 0 credits.
+Scope `extract` · `/v1` budget 30s · free, no pre-charge.
 
 | field | in | type | required | notes |
 | --- | --- | --- | --- | --- |
@@ -59,7 +59,7 @@ No request body; send the path/query parameters above.
 
 ### `flowda_templates_get` · `GET /v1/scripts/{script_id}`
 
-Scope `extract` · `/v1` budget 30s · gateway pre-charge 0 credits.
+Scope `extract` · `/v1` budget 30s · free, no pre-charge.
 
 | field | in | type | required | notes |
 | --- | --- | --- | --- | --- |

@@ -21,9 +21,10 @@ extraction — and likewise a template run whose target does not exist
 (`outputs: null`), billed at the template's `not_found_credits`.
 
 `data.credits_used` in the result is the truth for what this call cost — read it back to
-the user instead of quoting an estimate. The gateway pre-charges an estimate (1 credit
-for most calls, 5 for `flowda_template`; the zero-cost template catalogue reads are not
-pre-charged) to reserve quota; the estimate is not the charge.
+the user instead of quoting an estimate. For most billed calls the gateway pre-charges
+an estimate of 1 credit to reserve quota; the estimate is not the charge. A template
+run has no fixed pre-charge — its price is only known once it has run — and is billed
+its `credits_used`; the zero-cost template catalogue reads are not pre-charged.
 
 The extract JSON surcharge is **3 credits, once per call**, added whenever `formats`
 contains `json`: 1 + 3 = 4 on a cache hit, and 4 / 6 / 8 when the strategy is `X1` /
@@ -52,12 +53,15 @@ never quote one from memory. The result's `credits_used` is the charge.
   `extract_details` was refused and calls without it are not affected) or 429 /
   `13000` with `Retry-After` (in-flight calls hold the balance). When flowda cannot
   complete this check — its credit store is briefly unavailable — the call is refused
-  with 503 / `16010` and `Retry-After` instead: not a low balance and not a bad input,
-  so retry after that delay. In all three cases nothing reaches the data source and
-  nothing is charged. The threshold is not a cap: a call that starts is charged its
-  actual `credits_used`, which can exceed it and take the balance below zero.
+  with 503 / `16010` and `Retry-After` (usually 3 seconds) instead: not a low balance
+  and not a bad input, so retry after that delay. In all three cases nothing reaches
+  the data source and nothing is charged. The threshold is not a cap: a call that
+  starts is charged its actual `credits_used`, which can exceed it and take the
+  balance below zero.
 - Calls without `extract_details` only need a positive balance, like extract; the
-  threshold, `13000` from it and `16010` do not apply to them.
+  threshold and its 402 / 429 / 503 refusals do not apply to them. (Any call, with or
+  without `extract_details`, can still get 503 / `16010` from flowda's risk gate or
+  account-state check, without `Retry-After` — see [errors.md](errors.md).)
 - A failed run (`data.success: false`), a rejected request (400 / 404), a 429 and a
   503 cost 0.
 

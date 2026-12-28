@@ -40,7 +40,7 @@ Only `flowda_account` and the three dictionaries legitimately omit the field.
 | `16007` | 401 | Webhook signature invalid | Only returned on the platform callback endpoint, not by a tool call: report it to flowda | No |
 | `16008` | 409 | Conflicts with the job's current state | `details` names the conflict (for example `JOB_PAUSED`, or a check already running). Resume the job or wait; repeating the same call fails again | No |
 | `16009` | 500 | Configuration problem on flowda's side | Contact flowda. Retrying will not help, and it is **not** your API key | No |
-| `16010` | 503 | The request gate is temporarily unavailable — for a template run with `extract_details`, flowda could not complete its start-threshold credit check | Not a low balance, not a bad input and not your key: nothing ran and nothing was charged. Wait for `Retry-After`, then the same call may be sent again | Yes, after `Retry-After` |
+| `16010` | 503 | The request gate is temporarily unavailable: flowda could not reach a dependency it checks before running a call — the risk gate or the account-state check (any route, no `Retry-After`), or the start-threshold credit check of a template run with `extract_details` (`Retry-After`, usually 3 seconds) | Not a low balance, not a bad input and not your key: nothing ran and nothing was charged. Retry the same call after `Retry-After` when it is present; without it, wait a few seconds and back off if it repeats | Yes — after `Retry-After`, or a short backoff |
 
 `details` is present only for `11000`, `13002`, `13003`, `16002`, `16004`, `16006`
 and `16008`. For `12015` the missing scope arrives in `data.required_scope` instead — that
@@ -60,8 +60,9 @@ service, which may already have run the fetch and billed it. So:
   `flowda_search_languages`, `flowda_templates_list`, `flowda_templates_get`.
 - **Safe to retry after fixing the cause:** a scope refusal (`12015`, nothing ran), a
   request the fetch service rejected (`16002`, nothing ran), and a `429` (`13000`, the
-  limiter refused the request) or a `503` `16010` (flowda's own gate refused it before
-  anything ran) once `Retry-After` has passed.
+  limiter refused the request) once `Retry-After` has passed, and a `503` `16010`
+  (flowda's own gate refused it before anything ran) after `Retry-After` or, without
+  that header, a short backoff.
 
 ## Platform codes (`data.code`)
 

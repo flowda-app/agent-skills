@@ -160,8 +160,8 @@ Nothing ran, nothing was charged. The threshold is no cap: a started run may cos
 - 404 / `11004`: the template does not exist or was withdrawn; re-read the list.
 - 429 / `13000` or `16003` (the data source is rate limiting or out of daily quota):
   nothing was charged; wait for `Retry-After` before calling again.
-- 503 / `16010` with `extract_details`: not a low balance and not a bad input — the
-  threshold check was briefly unavailable. Nothing ran; retry after `Retry-After`.
+- 503 / `16010`: flowda's request gate was briefly unavailable (not balance, not input);
+  nothing ran. Retry after `Retry-After` (sent by the threshold check), else back off.
 - A timeout or a dropped connection: the run may have finished and been billed. Do not
   run it again — report the `request_id` and send the user to the console Logs, also
   when they only want to see a finished result again: a second run is billed again.

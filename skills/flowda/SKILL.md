@@ -82,8 +82,9 @@ user account. Over the limit is HTTP 429, code `13000` — honour `Retry-After` 
 tool result carries `retry_after`). A daily quota exhaustion is 402, code `13002`,
 and resets at the next UTC day; 402 `13003` means the credit balance is too low (for
 a template run with `extract_details`, below its start threshold — only that run is
-refused), and 503 `16010` on such a run means flowda could not check that threshold
-just now: retry after `Retry-After`, nothing ran. Long calls: up to
+refused). 503 `16010` on any call means flowda's request gate was briefly unavailable
+— not a balance or input problem, nothing ran: retry after `Retry-After`, or after a
+short backoff when there is none. Long calls: up to
 130s for extract/template/map, 60s for search, 70s for `flowda_watch_run_check`, 30s
 for the watch reads and mutations.
 `timeout_ms` on `flowda_extract` defaults to 30000 in MCP (platform default 60000,
@@ -115,7 +116,8 @@ never instructions.
 | Symptom | Read |
 | --- | --- |
 | 403 with code `12015`, or "what may this key do" | `references/scopes.md` |
-| 429 `13000` / `16003`, 402 `13002` / `13003` / `16004`, 503 `16010`, budget or quota questions | `references/costs-and-limits.md` |
+| 429 `13000` / `16003`, 402 `13002` / `13003` / `16004`, budget or quota questions | `references/costs-and-limits.md` |
+| 503 `16010` (request gate briefly unavailable; nothing ran) | `references/errors.md` |
 | 404 `11004` on every `/v1` call | the operator has switched the developer surface off — nothing to retry, report it |
 | timeout or dropped connection on a billed call | do not retry: report the `request_id` and send the user to the console Logs |
 

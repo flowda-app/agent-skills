@@ -124,8 +124,10 @@ a run is charged its `credits_used`, and a failed run (`data.success: false`) co
 nothing. A run of `amazon_search` with `extract_details` returns the product cards
 as an array, bills each retrieved detail, and only starts once the available
 credits reach a start threshold set by flowda: otherwise it is refused, uncharged,
-with 402 / `13003`, 429 / `13000`, or 503 / `16010` when that check is briefly
-unavailable (retry after `Retry-After`).
+with 402 / `13003`, 429 / `13000`, or 503 / `16010` with `Retry-After` when that
+check is briefly unavailable. Any call can also get 503 / `16010` from flowda's request
+gate (risk or account-state check, without `Retry-After`): nothing ran, retry after a
+short backoff.
 
 ## Evals
 

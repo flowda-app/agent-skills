@@ -176,11 +176,16 @@ def operation_block(spec: dict, op_id: str, op: dict) -> list[str]:
     tool = tool_map.TOOL_BY_OPERATION[op_id]
     budget = tool_map.BUDGET_BY_OPERATION[op_id]
     credits = tool_map.CREDITS_BY_OPERATION[op_id]
-    credits_text = f"{credits:g} credit" if credits else "0 credits"
+    if credits:
+        credits_text = f"gateway pre-charge {credits:g} credit{'' if credits == 1 else 's'}"
+    elif op_id in tool_map.BILLED_WITHOUT_ESTIMATE:
+        credits_text = "no fixed pre-charge: billed the result's `credits_used`"
+    else:
+        credits_text = "free, no pre-charge"
     lines = [
         f"### `{tool}` · `{op['method']} {op['path']}`",
         "",
-        f"Scope `{scope_of(op)}` · `/v1` budget {budget}s · gateway pre-charge {credits_text}.",
+        f"Scope `{scope_of(op)}` · `/v1` budget {budget}s · {credits_text}.",
         "",
     ]
 
