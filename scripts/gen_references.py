@@ -82,10 +82,15 @@ def scope_of(op: dict) -> str:
     tag = tags[0] if tags else ""
     if tag == "account":
         return "any valid API key"
-    # The template endpoints need the same scope as POST /v1/template.
-    return {"extract": "extract", "template": "extract", "search": "search", "map": "map", "watch": "watch"}.get(
-        tag, tag or "unknown"
-    )
+    # The /v1/scripts routes behind the template tools need the same scope as
+    # POST /v1/extract.
+    return {
+        "extract": "extract",
+        "scripts": "extract",
+        "search": "search",
+        "map": "map",
+        "watch": "watch",
+    }.get(tag, tag or "unknown")
 
 
 def type_of(spec: dict, schema: dict) -> str:
@@ -184,13 +189,19 @@ def operation_block(spec: dict, op_id: str, op: dict) -> list[str]:
         rows = []
         for parameter in parameters:
             schema = deref(spec, parameter.get("schema") or {})
+            name = parameter.get("name", "")
+            argument = tool_map.argument_name(op_id, name)
+            notes = notes_of(schema) or parameter.get("description", "") or "—"
+            if argument != name:
+                # The MCP tool names the argument differently from the HTTP route.
+                notes = f"HTTP {parameter.get('in', '')} parameter `{name}` · {notes}"
             rows.append(
                 {
-                    "field": parameter.get("name", ""),
+                    "field": argument,
                     "in": parameter.get("in", ""),
                     "type": type_of(spec, schema),
                     "required": "yes" if parameter.get("required") else "no",
-                    "notes": notes_of(schema) or parameter.get("description", "") or "—",
+                    "notes": notes,
                 }
             )
         lines += table(rows, ["field", "in", "type", "required", "notes"]) + [""]
@@ -202,6 +213,7 @@ def operation_block(spec: dict, op_id: str, op: dict) -> list[str]:
         media = content.get("application/json") or next(iter(content.values()), None)
         schema = media.get("schema") if media else None
         rows = flatten_fields(spec, schema) if schema else []
+        argument = tool_map.BODY_ARGUMENT.get(op_id)
         if rows:
             lines += table(rows, ["field", "type", "required", "notes"]) + [""]
             lines += [
@@ -209,8 +221,20 @@ def operation_block(spec: dict, op_id: str, op: dict) -> list[str]:
                 "`application/x-www-form-urlencoded`.",
                 "",
             ]
+        elif schema:
+            # A body without fixed fields (a template's input): say where its
+            # real schema comes from.
+            source = tool_map.BODY_SCHEMA_FROM.get(op_id)
+            where = f": its keys and constraints are the `params_schema` that `{source}` returns" if source else ""
+            lines += [f"The request body has no fixed fields{where}; unknown keys are rejected.", ""]
         elif not parameters:
             lines += ["This tool takes no arguments.", ""]
+        if argument:
+            lines += [
+                f"MCP: pass the request body as the tool's `{argument}` argument (an object) next to "
+                f"the arguments above; the gateway sends it verbatim as the `{op['method']}` body.",
+                "",
+            ]
 
         # The document's own request example is the only example we can emit
         # without inventing data. It is the same object an MCP client passes as
@@ -225,6 +249,24 @@ def operation_block(spec: dict, op_id: str, op: dict) -> list[str]:
                 "```",
                 "",
             ]
+        # Named examples (`content.<media>.examples`) are the document's too.
+        named = (media or {}).get("examples") or {}
+        if named:
+            target = f"the tool's `{argument}` argument" if argument else "the tool's `arguments`"
+            lines += [f"**Example request bodies** (what goes in {target}):", ""]
+            for name, item in named.items():
+                item = deref(spec, item)
+                value = item.get("value")
+                if not isinstance(value, dict) or not value:
+                    continue
+                lines += [
+                    f"*{cell(item.get('summary') or name)}*",
+                    "",
+                    "```json",
+                    json.dumps(value, ensure_ascii=False, indent=2),
+                    "```",
+                    "",
+                ]
     elif not parameters:
         lines += ["This tool takes no arguments.", ""]
     else:
@@ -253,8 +295,9 @@ def render_all(spec: dict, digest: str) -> dict[Path, str]:
             f"# {tool_map.GROUP_TITLES[group]}",
             "",
             "Field names are the JSON body names; MCP clients see the same names in the",
-            "tool's `inputSchema`, so this file is a fallback for raw-HTTP calls and for",
-            "reading a `16002` message that names a field.",
+            "tool's `inputSchema` (a row whose notes name an HTTP parameter is the one",
+            "exception), so this file is a fallback for raw-HTTP calls and for reading a",
+            "`16002` message that names a field.",
             "",
         ]
         for op_id, _tool in pairs:

@@ -10,6 +10,13 @@ network at review time:
 - `scripts/gen_references.py` renders `skills/flowda/references/params/*.md` from it;
 - `scripts/validate_skills.py` checks `scripts/tool_map.py` against it.
 
+The snapshot is the **whole** published document, verbatim — nothing is cut out of
+it. Operations the skill pack deliberately does not offer as tools stay in the file
+and are listed, each with its reason, in `UNEXPOSED_OPERATIONS` in
+`scripts/tool_map.py` (the same list the MCP gateway keeps as `unexposedOperations`).
+The generator renders nothing for them, and the validator fails when a snapshot
+operation is neither a tool nor listed there.
+
 `SOURCE.json` records where the copy came from, when it was fetched, and its
 SHA-256; every generated reference file embeds the first 16 hex characters of that
 digest, so a diff of a generated file points at the document revision that caused
@@ -27,5 +34,6 @@ python scripts/validate_skills.py          # release gate
 ```
 
 Do not edit either JSON file by hand. If the API changed, also check
-`scripts/tool_map.py` (tool names, budgets, credit estimates) and any prose that
+`scripts/tool_map.py` (tool names, budgets, credit estimates, and
+`UNEXPOSED_OPERATIONS` for any new operation that is not a tool) and any prose that
 quotes a limit.

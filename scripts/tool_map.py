@@ -10,6 +10,21 @@ document cannot express, exactly like ``operations.go`` in ``flowda-mcp-service`
 * ``credits``  the gateway's pre-charge estimate (0 for the free read endpoints);
 * ``group``    which generated field-reference file the operation belongs to.
 
+Two more tables record what the snapshot cannot show about a tool's arguments:
+
+* ``ARGUMENT_NAMES`` renames a path parameter for the MCP tool. The template
+  tools call the ``/v1/scripts`` routes, whose path parameter is ``script_id``;
+  the tools name it ``template_id`` (``flowda_templates_get``) and ``template``
+  (``flowda_template``), because the product calls these templates.
+* ``BODY_ARGUMENT`` names the single object argument that carries a request body
+  without fixed fields: ``flowda_template`` takes ``template`` plus ``params``
+  and sends ``params`` verbatim as the ``POST`` body.
+
+``UNEXPOSED_OPERATIONS`` is the explicit exclusion list: operations that are in
+the snapshot (which is the published document, verbatim) but deliberately not
+tools, each with the reason — the same idea as ``unexposedOperations`` in the
+MCP gateway. An operation must be in exactly one of the two tables.
+
 ``scripts/validate_skills.py`` fails when this table and the snapshot disagree,
 and — when a ``flowda-mcp-service`` checkout sits next to this repository —
 when the tool names, budgets or credit estimates drift from its
@@ -25,9 +40,11 @@ OPERATIONS: list[tuple[str, str, int, float, str]] = [
     ("listSearchCountries", "flowda_search_countries", 10, 0, "meta"),
     ("listSearchLanguages", "flowda_search_languages", 10, 0, "meta"),
     ("extract", "flowda_extract", 130, 1, "extract"),
-    ("template", "flowda_template", 130, 5, "template"),
-    ("listTemplates", "flowda_templates_list", 30, 1, "template"),
-    ("getTemplate", "flowda_templates_get", 30, 1, "template"),
+    # Templates run on the /v1/scripts routes (flowda-web-openapi 1.4.0). The
+    # catalogue reads are free and not pre-charged.
+    ("executeScript", "flowda_template", 130, 5, "template"),
+    ("listScripts", "flowda_templates_list", 30, 0, "template"),
+    ("getScript", "flowda_templates_get", 30, 0, "template"),
     ("search", "flowda_search", 60, 1, "search"),
     ("map", "flowda_map", 130, 1, "map"),
     ("createWatchJob", "flowda_watch_create", 30, 1, "watch"),
@@ -48,6 +65,41 @@ BUDGET_BY_OPERATION = {op: budget for op, _, budget, _, _ in OPERATIONS}
 CREDITS_BY_OPERATION = {op: credits for op, _, _, credits, _ in OPERATIONS}
 GROUP_BY_OPERATION = {op: group for op, _, _, _, group in OPERATIONS}
 
+# operation_id -> why the operation is in the snapshot but not a tool. The
+# generator renders nothing for these and the skills must not mention them.
+UNEXPOSED_OPERATIONS: dict[str, str] = {
+    "getCreditBalance": "not exposed by the MCP gateway: no credit-balance tool has been designed",
+    "replay": "not exposed by the MCP gateway: a replay reports the original call's success and "
+    "credits, which needs its own result mapping",
+    # The old template routes. They are still in the document for existing HTTP
+    # callers, but the template tools now call the /v1/scripts routes instead.
+    "template": "old POST /v1/template route: flowda_template now calls POST /v1/scripts/{script_id}",
+    "listTemplates": "old GET /v1/templates route: flowda_templates_list now calls GET /v1/scripts",
+    "getTemplate": "old GET /v1/templates/{template_id} route: flowda_templates_get now calls "
+    "GET /v1/scripts/{script_id}",
+}
+
+# operation_id -> {path parameter in the snapshot: argument name of the MCP tool}.
+ARGUMENT_NAMES: dict[str, dict[str, str]] = {
+    "getScript": {"script_id": "template_id"},
+    "executeScript": {"script_id": "template"},
+}
+
+# operation_id -> name of the MCP argument that carries a free-form request body.
+BODY_ARGUMENT: dict[str, str] = {
+    "executeScript": "params",
+}
+
+# operation_id -> the tool whose result holds the schema of that free-form body.
+BODY_SCHEMA_FROM: dict[str, str] = {
+    "executeScript": "flowda_templates_get",
+}
+
+
+def argument_name(operation_id: str, parameter: str) -> str:
+    """The MCP argument name of a path or query parameter."""
+    return ARGUMENT_NAMES.get(operation_id, {}).get(parameter, parameter)
+
 # Group order for the generated reference files.
 GROUPS = ["extract", "search", "map", "template", "watch"]
 
@@ -56,7 +108,7 @@ GROUP_TITLES = {
     "extract": "extract — fetch one page",
     "search": "search — web, news, shopping and scholar indexes",
     "map": "map — enumerate a site's URLs",
-    "template": "template — run a maintained site template",
+    "template": "template — run a published template (the /v1/scripts routes)",
     "watch": "watch — recurring monitor jobs",
 }
 

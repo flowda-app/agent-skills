@@ -78,6 +78,10 @@ a relative path — the installer copies one directory at a time.
   against the tool's request schema — field names, required fields, enums and numeric
   ranges — and requires exactly one example each for `flowda_extract`,
   `flowda_search`, `flowda_map`, `flowda_template` and `flowda_watch_create`.
+  `flowda_template` carries its request body in one argument next to its path
+  parameter — `{"template": ..., "params": {...}}`, see `ARGUMENT_NAMES` and
+  `BODY_ARGUMENT` in `scripts/tool_map.py` — and the validator checks the template id
+  (including its pattern) and the body separately.
   Examples are the only hand-written JSON in the pack, which is why they are gated;
   do not add one for a tool whose operation has no JSON request body.
 - **Do not promise behaviour the API does not have**: there is no crawl endpoint, no
@@ -149,18 +153,23 @@ claude plugin validate . --strict          # Claude Code's own plugin/skills val
   one of the 20 tools;
 - a marked `<!-- request-example: tool -->` block is missing, duplicated, invalid
   JSON, or no longer fits the tool's request schema (unknown field, missing required
-  field, bad enum, out-of-range number);
+  field, bad enum, out-of-range number, or for `flowda_template` a missing or
+  malformed `template` or `params`);
 - a relative link points at a file that is missing;
 - `skills/flowda/references/params/` no longer matches what the generator produces;
-- `scripts/tool_map.py` and the snapshot disagree about the operation set, or (when
-  a `flowda-mcp-service` checkout is next to this repository) about the MCP tool
-  names.
+- `scripts/tool_map.py` and the snapshot disagree about the operation set — every
+  snapshot operation must be a tool or be listed, with a reason, in
+  `UNEXPOSED_OPERATIONS` — or (when a `flowda-mcp-service` checkout is next to this
+  repository) about the MCP tool names, budgets and credit estimates, or MCP exposes
+  an operation this pack lists as unexposed.
 
 ## 7. When the API changes
 
 1. `python scripts/sync_contract.py` — the snapshot digest changes.
 2. Update `scripts/tool_map.py` if operations were added, removed or renamed; the
-   MCP gateway must expose them first, and this table must mirror it.
+   MCP gateway must expose them first, and this table must mirror it. An operation
+   that is not a tool goes into `UNEXPOSED_OPERATIONS` with its reason — never cut it
+   out of the snapshot.
 3. `python scripts/gen_references.py` — field tables follow automatically.
 4. Adjust prose that quotes the changed limits (credits, budgets, sizes).
 5. `python scripts/validate_skills.py` and `claude plugin validate . --strict`.

@@ -7,9 +7,10 @@ Checks, in order:
 3. every ``flowda_*`` tool name mentioned exists, and every tool is mentioned;
 4. relative links resolve and capability skills stay self-contained;
 5. ``skills/flowda/references/params/`` is exactly what the generator produces;
-6. ``scripts/tool_map.py`` and ``spec/openapi.snapshot.json`` agree, and (when a
-   ``flowda-mcp-service`` checkout is next to this repository) agree with its
-   ``internal/contract/operations.go``;
+6. ``scripts/tool_map.py`` and ``spec/openapi.snapshot.json`` agree — every
+   snapshot operation is either a tool or listed in ``UNEXPOSED_OPERATIONS`` —
+   and (when a ``flowda-mcp-service`` checkout is next to this repository) agree
+   with its ``internal/contract/operations.go``;
 7. plugin manifests and eval case files are present and well formed.
 
 Run it before every release:
@@ -284,6 +285,44 @@ def validate_example_value(spec: dict, schema: dict, value, path: str, depth: in
         fail(f"{path}: {value} is above the maximum {maximum}")
 
 
+def check_body_argument_example(spec: dict, op_id: str, operation: dict, argument: str, value, path: str):
+    """Check an example for a tool that carries its body in one argument.
+
+    Such a tool's arguments are the path parameters (under their MCP names from
+    ``tool_map.ARGUMENT_NAMES``) plus ``argument`` (the body), for example
+    ``{"template": ..., "params": {...}}``. The path parameters are checked here,
+    including their pattern; the body is returned so the caller can check it
+    against the request-body schema.
+    """
+    if not isinstance(value, dict):
+        fail(f"{path}: expected an object, got {type(value).__name__}")
+        return None
+    parameters = operation["shared_parameters"] + [
+        gen_references.deref(spec, parameter) for parameter in (operation["operation"].get("parameters") or [])
+    ]
+    path_parameters = {
+        tool_map.argument_name(op_id, parameter["name"]): parameter
+        for parameter in parameters
+        if parameter.get("in") == "path"
+    }
+    for key in value:
+        if key != argument and key not in path_parameters:
+            fail(f"{path}.{key}: not an argument of this tool (expected {sorted(path_parameters) + [argument]})")
+    for name, parameter in path_parameters.items():
+        if name not in value:
+            fail(f"{path}: missing required argument {name!r}")
+            continue
+        schema = gen_references.deref(spec, parameter.get("schema") or {})
+        validate_example_value(spec, schema, value[name], f"{path}.{name}")
+        pattern = schema.get("pattern")
+        if pattern and isinstance(value[name], str) and not re.search(pattern, value[name]):
+            fail(f"{path}.{name}: {value[name]!r} does not match {pattern}")
+    if argument not in value:
+        fail(f"{path}: missing the {argument!r} argument that carries the request body")
+        return None
+    return value[argument]
+
+
 def check_request_examples() -> None:
     """Validate the marked `<!-- request-example: tool -->` JSON blocks against the spec.
 
@@ -307,11 +346,17 @@ def check_request_examples() -> None:
             except json.JSONDecodeError as exc:
                 fail(f"{where}: request example for {tool} is not valid JSON ({exc})")
                 continue
-            operation = operations.get(tool_map.OPERATION_BY_TOOL[tool])
+            op_id = tool_map.OPERATION_BY_TOOL[tool]
+            operation = operations.get(op_id)
             schema = body_schema(spec, operation) if operation else None
             if schema is None:
                 fail(f"{where}: {tool} has no JSON request body in the spec, so it must not carry a JSON example")
                 continue
+            argument = tool_map.BODY_ARGUMENT.get(op_id)
+            if argument:
+                value = check_body_argument_example(spec, op_id, operation, argument, value, f"{where}: {tool}")
+                if value is None:
+                    continue
             validate_example_value(spec, schema, value, f"{where}: {tool}")
 
     for tool in sorted(EXPECTED_EXAMPLE_TOOLS - set(seen)):
@@ -346,14 +391,20 @@ def check_contract() -> None:
 
     operations = set(gen_references.collect_operations(spec))
     mapped = set(tool_map.TOOL_BY_OPERATION)
+    unexposed = set(tool_map.UNEXPOSED_OPERATIONS)
+    for op in sorted(mapped & unexposed):
+        fail(f"scripts/tool_map.py lists operation {op!r} both as a tool and in UNEXPOSED_OPERATIONS")
     for op in sorted(mapped - operations):
         fail(f"scripts/tool_map.py references operation {op!r}, which is not in the snapshot")
-    for op in sorted(operations - mapped):
-        fail(f"snapshot operation {op!r} has no tool entry in scripts/tool_map.py")
+    for op in sorted(unexposed - operations):
+        fail(f"UNEXPOSED_OPERATIONS lists {op!r}, which is not in the snapshot; remove it")
+    for op in sorted(operations - mapped - unexposed):
+        fail(f"snapshot operation {op!r} is neither a tool nor in UNEXPOSED_OPERATIONS in scripts/tool_map.py")
+    for op, reason in sorted(tool_map.UNEXPOSED_OPERATIONS.items()):
+        if not reason.strip():
+            fail(f"UNEXPOSED_OPERATIONS[{op!r}] needs a reason")
     if len(tool_map.OPERATION_BY_TOOL) != len(tool_map.OPERATIONS):
         fail("scripts/tool_map.py has duplicate tool names")
-    if len(operations) != len(mapped):
-        fail(f"operation count mismatch: spec {len(operations)}, tool map {len(mapped)}")
 
     go_path = REPO.parent / "flowda-mcp-service" / "internal" / "contract" / "operations.go"
     if not go_path.exists():
@@ -378,6 +429,11 @@ def check_contract() -> None:
         if go_credits != float(tool_map.CREDITS_BY_OPERATION[op]):
             fail(f"credit estimate drift for {op}: skills repo {tool_map.CREDITS_BY_OPERATION[op]}, "
                  f"flowda-mcp-service {go_credits}")
+    for op in sorted(tool_map.UNEXPOSED_OPERATIONS):
+        match = re.search(rf'"{re.escape(op)}":\s*\{{([^}}]*)\}}', go_text)
+        if match and re.search(r'Tool:\s*"', match.group(1)):
+            fail(f"flowda-mcp-service exposes operation {op!r} as a tool, but scripts/tool_map.py lists it "
+                 "in UNEXPOSED_OPERATIONS")
 
 
 def check_manifests() -> None:
