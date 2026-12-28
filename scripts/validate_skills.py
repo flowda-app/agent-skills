@@ -13,7 +13,7 @@ Checks, in order:
    with its ``internal/contract/operations.go``;
 7. no file in ``skills/``, ``docs/``, ``evals/``, ``README.md`` or ``llms.txt``
    mentions the route of an operation in ``UNEXPOSED_OPERATIONS``, except inside an
-   ``allow-unexposed-routes`` block;
+   ``allow-unexposed-routes`` block, and every such block's markers are well formed;
 8. plugin manifests and eval case files are present and well formed.
 
 Run it before every release:
@@ -63,10 +63,22 @@ MAX_DESCRIPTION = 1024
 # spec/ are not scanned: they hold the snapshot and the exclusion list itself.
 ROUTE_SCAN_TARGETS = ("skills", "docs", "evals", "README.md", "llms.txt")
 ROUTE_SCAN_SKIP = ("evals/results/",)  # local eval output, git-ignored
-# A deliberate mention (a migration note, an eval's counter-example) goes between
-# two marker lines: <!-- allow-unexposed-routes:start --> ... <!-- allow-unexposed-routes:end -->
-# in Markdown, or "# allow-unexposed-routes:start" ... ":end" comment lines in YAML.
-ALLOW_ROUTES_RE = re.compile(r"^\s*(?:<!--|#)\s*allow-unexposed-routes:(start|end)\s*(?:-->)?\s*$")
+# A deliberate mention (a migration note, an eval's counter-example) goes between a
+# start and an end marker, each a whole line. Markdown and the other non-YAML files
+# use a complete HTML comment, "<!-- allow-unexposed-routes:start -->"; YAML files use
+# a comment line, "# allow-unexposed-routes:start" (a "#" line in Markdown is a
+# heading). A line inside a Markdown fenced code block or a YAML block scalar is
+# never a marker.
+YAML_SUFFIXES = (".yaml", ".yml")
+HTML_MARKER_RE = re.compile(r"^[ \t]*<!--[ \t]*allow-unexposed-routes:(start|end)[ \t]*-->[ \t]*$")
+YAML_MARKER_RE = re.compile(r"^[ \t]*# allow-unexposed-routes:(start|end)$")
+# A line that begins like a marker but is not a valid one is a format error, not text.
+HTML_MARKER_LIKE_RE = re.compile(r"^[ \t]*<!--[ \t]*allow-unexposed-routes")
+YAML_MARKER_LIKE_RE = re.compile(r"^[ \t]*(?:#|<!--)[ \t]*allow-unexposed-routes")
+# Markdown code fence: three or more backticks or tildes, then the info string.
+FENCE_RE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
+# YAML line that opens a block scalar: "key: |", "- >-", "key: |2 # note", "- |", ...
+YAML_BLOCK_SCALAR_RE = re.compile(r"^([ \t]*)((?:-[ \t]+)*)([^#\s][^#]*?:[ \t]+)?[|>]([0-9+-]*)[ \t]*(?:#.*)?$")
 # A route prefix ends where the path segment ends: /v1/template does not match /v1/templates.
 ROUTE_END = r"(?![A-Za-z0-9_-])"
 
@@ -500,25 +512,82 @@ def unexposed_route_patterns(operations: dict[str, dict]) -> list[tuple[re.Patte
     return [(re.compile(regex), " / ".join(names)) for regex, names in labels.items()]
 
 
-def scan_unexposed_routes(text: str, where: str, patterns: list[tuple[re.Pattern[str], str]]) -> None:
-    """Fail on every route of an unexposed operation in ``text`` outside an allow block."""
-    blocks: list[tuple[int, int, int]] = []  # (start offset, end offset, line of the start marker)
-    opened: tuple[int, int] | None = None
+def marker_candidate_lines(text: str, is_yaml: bool):
+    """Yield ``(line number, offset, line)`` for every line that may hold an allow marker.
+
+    Skipped: in YAML, the content of a block scalar — after ``key: |``, ``- >-`` and
+    the like, the blank lines and the lines indented at least as far as its content
+    (the first non-blank line, or the explicit indentation indicator); elsewhere, a
+    fenced code block (backticks or tildes, the fence lines included).
+    """
+    fence: tuple[str, int] | None = None  # (fence character, fence length)
+    scalar: list[int | None] | None = None  # [indentation of the node, indentation of the content]
     offset = 0
     for number, line in enumerate(text.split("\n"), 1):
-        marker = ALLOW_ROUTES_RE.match(line)
-        if marker and marker.group(1) == "start":
+        start, offset = offset, offset + len(line) + 1
+        if is_yaml:
+            if scalar is not None:
+                if not line.strip():
+                    continue
+                indent = len(line) - len(line.lstrip(" \t"))
+                if scalar[1] is None and indent > scalar[0]:
+                    scalar[1] = indent
+                if scalar[1] is not None and indent >= scalar[1]:
+                    continue
+                scalar = None
+            header = YAML_BLOCK_SCALAR_RE.match(line)
+            if header:
+                indent_text, dashes, key, indicator = header.groups()
+                # The node starts at the key, or for "- |" at the last dash.
+                node = len(indent_text) + (len(dashes) if key else len(dashes.rstrip()) - 1)
+                digits = re.sub(r"\D", "", indicator)
+                scalar = [node, node + int(digits) if digits else None]
+        else:
+            fence_line = FENCE_RE.match(line)
+            if fence:
+                if (fence_line and fence_line.group(1)[0] == fence[0] and len(fence_line.group(1)) >= fence[1]
+                        and not fence_line.group(2).strip()):
+                    fence = None
+                continue
+            # A backtick fence's info string has no backtick; "```a``` b" is inline code.
+            if fence_line and not (fence_line.group(1)[0] == "`" and "`" in fence_line.group(2)):
+                fence = (fence_line.group(1)[0], len(fence_line.group(1)))
+                continue
+        yield number, start, line
+
+
+def scan_unexposed_routes(text: str, where: str, patterns: list[tuple[re.Pattern[str], str]]) -> None:
+    """Fail on every route of an unexposed operation in ``text`` outside an allow block.
+
+    ``where`` is the file's path: a ``.yaml`` / ``.yml`` file takes the ``#`` marker
+    form, any other file the HTML-comment form.
+    """
+    is_yaml = where.lower().endswith(YAML_SUFFIXES)
+    if is_yaml:
+        marker_re, marker_like_re = YAML_MARKER_RE, YAML_MARKER_LIKE_RE
+        form = "'# allow-unexposed-routes:start' or '# allow-unexposed-routes:end' (a YAML file)"
+    else:
+        marker_re, marker_like_re = HTML_MARKER_RE, HTML_MARKER_LIKE_RE
+        form = "'<!-- allow-unexposed-routes:start -->' or '<!-- allow-unexposed-routes:end -->'"
+    blocks: list[tuple[int, int, int]] = []  # (start offset, end offset, line of the start marker)
+    opened: tuple[int, int] | None = None
+    for number, offset, line in marker_candidate_lines(text, is_yaml):
+        marker = marker_re.match(line)
+        if not marker:
+            if marker_like_re.match(line):
+                fail(f"{where}:{number}: malformed allow-unexposed-routes marker {line.strip()!r}; "
+                     f"a marker is the whole line {form}")
+            continue
+        if marker.group(1) == "start":
             if opened:
                 fail(f"{where}:{number}: allow-unexposed-routes:start inside the block opened on line {opened[1]}")
             else:
                 opened = (offset, number)
-        elif marker:
-            if opened:
-                blocks.append((opened[0], offset, opened[1]))
-                opened = None
-            else:
-                fail(f"{where}:{number}: allow-unexposed-routes:end without a start")
-        offset += len(line) + 1
+        elif opened:
+            blocks.append((opened[0], offset, opened[1]))
+            opened = None
+        else:
+            fail(f"{where}:{number}: allow-unexposed-routes:end without a start")
     if opened:
         fail(f"{where}:{opened[1]}: allow-unexposed-routes:start is never closed")
 

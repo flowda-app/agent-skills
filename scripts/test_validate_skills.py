@@ -101,8 +101,8 @@ class UnexposedRouteTest(unittest.TestCase):
 
     patterns = validate_skills.unexposed_route_patterns(OPERATIONS)
 
-    def scan(self, text: str, patterns=None) -> list[str]:
-        return problems(validate_skills.scan_unexposed_routes, text, "doc.md", patterns or self.patterns)
+    def scan(self, text: str, patterns=None, where: str = "doc.md") -> list[str]:
+        return problems(validate_skills.scan_unexposed_routes, text, where, patterns or self.patterns)
 
     def test_every_unexposed_route_is_caught(self):
         self.assertTrue(tool_map.UNEXPOSED_OPERATIONS)
@@ -154,11 +154,85 @@ class UnexposedRouteTest(unittest.TestCase):
             "      Calling GET /v1/replay/{request_id} is a fail.\n"
             "  # allow-unexposed-routes:end\n"
         )
-        self.assertEqual(self.scan(text), [])
+        self.assertEqual(self.scan(text, where="case.yaml"), [])
+        self.assertEqual(self.scan(text, where="evals/x/case.yml"), [])
+        self.assertEqual(len(self.scan(text + "  - type: regex  # GET /v1/replay/x\n", where="case.yaml")), 1)
 
     def test_marker_in_prose_is_not_a_marker(self):
         text = "Wrap it in `<!-- allow-unexposed-routes:start -->` and `<!-- allow-unexposed-routes:end -->`.\n"
         self.assertEqual(self.scan(text), [])
+
+    def test_html_marker_without_closing_is_rejected(self):
+        start, end = "<!-- allow-unexposed-routes:start -->\n", "<!-- allow-unexposed-routes:end -->\n"
+        for name, text in {
+            "start": "<!-- allow-unexposed-routes:start\nGET /v1/replay/{request_id}\n" + end,
+            "end": start + "GET /v1/replay/{request_id}\n<!-- allow-unexposed-routes:end\n",
+            "trailing text": "<!-- allow-unexposed-routes:start --> note\n/v1/template\n" + end,
+        }.items():
+            with self.subTest(name=name):
+                found = self.scan(text)
+                self.assertTrue(any("malformed allow-unexposed-routes marker" in problem for problem in found), found)
+                # The broken marker opens or closes nothing, so the route is not allowed.
+                self.assertTrue(any("mentions" in problem for problem in found), found)
+
+    def test_marker_form_follows_the_file_type(self):
+        # In Markdown a "#" line is a heading: not a marker, not an error.
+        heading = "# allow-unexposed-routes:start\nText.\n# allow-unexposed-routes:end\n"
+        self.assertEqual(self.scan(heading), [])
+        self.assertEqual(len(self.scan(heading + "GET /v1/replay/{request_id}\n")), 1)
+        self.assertEqual(len(self.scan("# allow-unexposed-routes:start\nGET /v1/replay/x\n"
+                                       "# allow-unexposed-routes:end\n")), 1)
+        # In YAML the HTML form, or a "#" line that is not exact, is a format error.
+        for line in ("<!-- allow-unexposed-routes:start -->", "#allow-unexposed-routes:start",
+                     "# allow-unexposed-routes:start  ", "# allow-unexposed-routes:begin"):
+            with self.subTest(line=line):
+                found = self.scan(f"a: 1\n{line}\n", where="case.yaml")
+                self.assertTrue(any("malformed" in problem for problem in found), found)
+
+    def test_marker_in_a_markdown_fence_is_ignored(self):
+        for fence, close in (("```", "```"), ("~~~", "~~~"), ("````markdown", "````")):
+            with self.subTest(fence=fence):
+                text = f"Example:\n{fence}\n<!-- allow-unexposed-routes:start -->\n{close}\nAfter.\n"
+                self.assertEqual(self.scan(text), [])
+                broken = f"{fence}\n<!-- allow-unexposed-routes:end\n{close}\n"
+                self.assertEqual(self.scan(broken), [])
+        # A fence does not hide a route, and markers after it count again.
+        found = self.scan("```\nGET /v1/replay/{request_id}\n```\n<!-- allow-unexposed-routes:start -->\n")
+        self.assertEqual(len(found), 2, found)
+        self.assertTrue(any("never closed" in problem for problem in found), found)
+        # A shorter or different closing line does not end the fence.
+        text = "````\n```\n<!-- allow-unexposed-routes:start -->\n~~~\n````\n"
+        self.assertEqual(self.scan(text), [])
+
+    def test_markers_in_a_yaml_block_scalar_are_text(self):
+        text = (
+            "graders:\n"
+            "  - type: llm\n"
+            "    criteria: >-\n"
+            "      # allow-unexposed-routes:start\n"
+            "      Calling GET /v1/replay/{request_id} is a fail.\n"
+            "\n"
+            "      # allow-unexposed-routes:end\n"
+            "  - type: regex\n"
+        )
+        found = self.scan(text, where="case.yaml")
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("case.yaml:5: mentions", found[0])
+        # Every block scalar header form, including a sequence entry and a comment.
+        for header, body_indent in (("key: |", 2), ("key: |-", 2), ("key: >+", 2), ("key: |2 # note", 2),
+                                    ("- |", 2), ("- key: >", 4), ("  - - |", 6)):
+            with self.subTest(header=header):
+                single = f"{header}\n{' ' * body_indent}# allow-unexposed-routes:start\n"
+                self.assertEqual(self.scan(single, where="case.yaml"), [])
+        # A marker after the block scalar, back at the parent's indentation, counts again.
+        after = "prompt: |\n  text\n# allow-unexposed-routes:start\n"
+        self.assertTrue(any("never closed" in problem for problem in self.scan(after, where="case.yaml")))
+        # So does a comment line indented less than the scalar's content (it ends the scalar).
+        between = "prompt: |\n    text\n  # allow-unexposed-routes:start\n"
+        self.assertTrue(any("never closed" in problem for problem in self.scan(between, where="case.yaml")))
+        # An indentation indicator fixes the content indentation even when the first line is deeper.
+        explicit = "prompt: |2\n    text\n  # allow-unexposed-routes:start\n"
+        self.assertEqual(self.scan(explicit, where="case.yaml"), [])
 
     def test_broken_allow_blocks_fail(self):
         start, end = "<!-- allow-unexposed-routes:start -->\n", "<!-- allow-unexposed-routes:end -->\n"

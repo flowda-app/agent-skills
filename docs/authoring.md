@@ -176,10 +176,21 @@ claude plugin validate . --strict          # Claude Code's own plugin/skills val
   `{parameter}`; method plus the whole route when that prefix also starts a tool's
   route). A deliberate mention — a migration note, an eval's counter-example — goes
   between an `allow-unexposed-routes:start` and an `allow-unexposed-routes:end`
-  marker, each alone on its line: an HTML comment in Markdown (on its own line,
-  outside a table), a `#` comment line in YAML (outside any block scalar, for example
-  around the whole grader entry). A block that mentions no such route fails too, so
-  the allowances do not outlive their reason.
+  marker, each a whole line of its own, in the form the file type takes:
+  - in Markdown and every other non-YAML file, a complete HTML comment — the line
+    is `<!-- allow-unexposed-routes:start -->` (or `:end`), with the closing `-->`;
+    outside a table. A `#` line there is a heading, not a marker;
+  - in a `.yaml` / `.yml` file, a comment line — exactly
+    `# allow-unexposed-routes:start` (or `:end`), leading indentation allowed —
+    outside any block scalar, for example around the whole grader entry.
+
+  A line inside a Markdown fenced code block (` ``` ` or `~~~`) or inside a YAML
+  block scalar (the content after `|`, `>`, `|-`, `>+`, …) is never a marker, so a
+  marker shown as an example there is ignored; a route there is still caught. A
+  line that starts like a marker of its file's form but is not exactly one (a
+  missing `-->`, the HTML form in YAML) fails as malformed. A block that is not
+  closed, is nested, or mentions no such route fails too, so the allowances do not
+  outlive their reason.
 
 ## 7. When the API changes
 
