@@ -179,7 +179,7 @@ def operation_block(spec: dict, op_id: str, op: dict) -> list[str]:
     if credits:
         credits_text = f"gateway pre-charge {credits:g} credit{'' if credits == 1 else 's'}"
     elif op_id in tool_map.BILLED_WITHOUT_ESTIMATE:
-        credits_text = "no fixed pre-charge: billed the result's `credits_used`"
+        credits_text = "no fixed MCP estimate; a successful run is billed the result's `credits_used`"
     else:
         credits_text = "free, no pre-charge"
     lines = [

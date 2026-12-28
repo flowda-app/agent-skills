@@ -23,8 +23,12 @@ extraction — and likewise a template run whose target does not exist
 `data.credits_used` in the result is the truth for what this call cost — read it back to
 the user instead of quoting an estimate. For most billed calls the gateway pre-charges
 an estimate of 1 credit to reserve quota; the estimate is not the charge. A template
-run has no fixed pre-charge — its price is only known once it has run — and is billed
-its `credits_used`; the zero-cost template catalogue reads are not pre-charged.
+run has no fixed MCP estimate (its price is only known once it has run): a successful
+run is billed its `credits_used` and a failed one nothing. The `/v1` gateway still
+counts each run against the key's daily quota (when one is set) and, as its
+configuration says, holds balance for it while it runs — a run with `extract_details`
+holds the amount of its start threshold (see [Templates](#templates-flowda_template)).
+The zero-cost template catalogue reads are not pre-charged.
 
 The extract JSON surcharge is **3 credits, once per call**, added whenever `formats`
 contains `json`: 1 + 3 = 4 on a cache hit, and 4 / 6 / 8 when the strategy is `X1` /

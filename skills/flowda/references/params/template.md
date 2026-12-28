@@ -8,7 +8,7 @@ exception), so this file is a fallback for raw-HTTP calls and for reading a
 
 ### `flowda_template` · `POST /v1/scripts/{script_id}`
 
-Scope `extract` · `/v1` budget 130s · no fixed pre-charge: billed the result's `credits_used`.
+Scope `extract` · `/v1` budget 130s · no fixed MCP estimate; a successful run is billed the result's `credits_used`.
 
 | field | in | type | required | notes |
 | --- | --- | --- | --- | --- |

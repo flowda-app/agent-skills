@@ -7,8 +7,8 @@ document cannot express, exactly like ``operations.go`` in ``flowda-mcp-service`
 * ``tool``     the MCP tool name (the mapping is deliberate: ``checkWatchJob`` is
                "run one check now", not "list checks");
 * ``budget_s`` the ``/v1`` request budget from ``configs/config.yaml``;
-* ``credits``  the gateway's pre-charge estimate (0 for the free read endpoints,
-               and for the billed operations in ``BILLED_WITHOUT_ESTIMATE``);
+* ``credits``  the pre-charge estimate the MCP gateway records (0 for the free read
+               endpoints, and for the billed operations in ``BILLED_WITHOUT_ESTIMATE``);
 * ``group``    which generated field-reference file the operation belongs to.
 
 Two more tables record what the snapshot cannot show about a tool's arguments:
@@ -42,7 +42,7 @@ OPERATIONS: list[tuple[str, str, int, float, str]] = [
     ("listSearchLanguages", "flowda_search_languages", 10, 0, "meta"),
     ("extract", "flowda_extract", 130, 1, "extract"),
     # Templates run on the /v1/scripts routes (flowda-web-openapi 1.4.0). A run has
-    # no fixed estimate (see BILLED_WITHOUT_ESTIMATE); the catalogue reads are free.
+    # no fixed MCP estimate (see BILLED_WITHOUT_ESTIMATE); the catalogue reads are free.
     ("executeScript", "flowda_template", 130, 0, "template"),
     ("listScripts", "flowda_templates_list", 30, 0, "template"),
     ("getScript", "flowda_templates_get", 30, 0, "template"),
@@ -66,11 +66,12 @@ BUDGET_BY_OPERATION = {op: budget for op, _, budget, _, _ in OPERATIONS}
 CREDITS_BY_OPERATION = {op: credits for op, _, _, credits, _ in OPERATIONS}
 GROUP_BY_OPERATION = {op: group for op, _, _, _, group in OPERATIONS}
 
-# Billed operations whose estimate above is 0: the price is only known once the
-# call has run, so nothing fixed is pre-charged and the charge is the response's
-# credits_used. Mirrors the executeScript exception in operations.go of
-# flowda-mcp-service (a template's price comes from flowda_templates_get, and an
-# amazon_search run with extract_details has no maximum).
+# Billed operations whose estimate above is 0: flowda-mcp-service records no fixed
+# estimate for them (its credits_estimate log field is 0, the executeScript
+# exception in operations.go), because the price is only known once the call has
+# run; the charge is the response's credits_used. This is the MCP-side figure only:
+# the /v1 gateway still counts its own list-price estimate against the daily quota
+# and holds balance for the call as its configuration says.
 BILLED_WITHOUT_ESTIMATE: frozenset[str] = frozenset({"executeScript"})
 
 # operation_id -> why the operation is in the snapshot but not a tool. The
