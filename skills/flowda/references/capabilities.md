@@ -37,10 +37,11 @@ count. It returns links, never page content.
 
 **template** — `data.outputs` is the data source's data as delivered: an object, an
 array or `null`, with fields that are not fixed and differ per template — read the ones
-you need by name and never invent a schema (there is no `meta.fields`). `null` with
+you need by name and never invent a schema (there is no `meta.fields`). For
+`amazon_search` it is the array of product cards itself. `null` with
 `data.success: true` means the target does not exist: a success, billed at the
-template's `not_found_credits`. With `extract_details` (`amazon_search`) every listed
-item gains a `detail` key (its details, or `null`), and `data.meta.details` summarises
+template's `not_found_credits`. With `extract_details` (`amazon_search`) every product
+card gains a `detail` key (its details, or `null`), and `data.meta.details` summarises
 the lookups; `data.credits_used` is the actual charge. A failed run
 (`data.success: false`) costs 0.
 

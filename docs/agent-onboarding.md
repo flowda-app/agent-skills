@@ -105,6 +105,7 @@ it costs one credit, so run it only when the user wants a fetch.
 | no `flowda_*` tools visible | the MCP connection is missing, or `tools/list` is filtered by the key's scopes | connect the server, then call `flowda_account` |
 | 429, code `13000` | rate limited (5 rps / burst 10 per key) | back off for `Retry-After`, then retry |
 | 402, code `13002` | daily credit quota exhausted (resets at UTC midnight) | wait, or ask the user for a higher quota |
+| 503, code `16010` (a template run with `extract_details`) | flowda could not complete the run's start-threshold credit check just now — not a low balance, not a bad input; nothing ran or was charged | wait for `Retry-After`, then the same call may be sent again |
 | 404, code `11004` on every call | the operator switched the developer surface off | report it; nothing in the client can fix it |
 | tools appear but a call fails with 5xx | upstream/platform failure | report the platform code and `request_id` |
 

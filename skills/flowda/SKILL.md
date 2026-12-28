@@ -72,7 +72,7 @@ Worked examples, near-misses and return shapes: `references/capabilities.md`.
 | --- | --- |
 | `flowda_account`, `flowda_regions`, `flowda_search_countries`, `flowda_search_languages`, `flowda_templates_list`, `flowda_templates_get` | 0 |
 | `flowda_extract` | 1 on a cache hit; 1 / 3 / 5 on a miss by strategy `X1` / `X2` / `X3`; +3 when `formats` contains `json` (4 / 6 / 8), charged once the page is fetched whether or not the extraction produced data |
-| `flowda_template` | the template's own price from `flowda_templates_get`: `credits` on success, `not_found_credits` when the target does not exist, 0 when the run failed; `amazon_search` with `extract_details` adds `item_credits` per item whose details came back — no cap, and it only starts above a start threshold set by flowda |
+| `flowda_template` | the template's own price from `flowda_templates_get`: `credits` on success, `not_found_credits` when the target does not exist, 0 when the run failed; `amazon_search` with `extract_details` adds `item_credits` per item whose details came back — no cap, and it only starts once the available credits reach a start threshold set by flowda |
 | `flowda_search` | per returned result; 0 when nothing is returned |
 | `flowda_map` | by discovery volume; `data.credits_used` reports the charge |
 | watch tools | about 1 credit each; `flowda_watch_run_check` is a real fetch at 1 / 3 / 5, 0 when the fetch failed |
@@ -81,7 +81,9 @@ Rate limits: 5 requests/s with burst 10 per API key, 20 requests/s with burst 40
 user account. Over the limit is HTTP 429, code `13000` — honour `Retry-After` (the
 tool result carries `retry_after`). A daily quota exhaustion is 402, code `13002`,
 and resets at the next UTC day; 402 `13003` means the credit balance is too low (for
-a template run with `extract_details`, below its start threshold). Long calls: up to
+a template run with `extract_details`, below its start threshold — only that run is
+refused), and 503 `16010` on such a run means flowda could not check that threshold
+just now: retry after `Retry-After`, nothing ran. Long calls: up to
 130s for extract/template/map, 60s for search, 70s for `flowda_watch_run_check`, 30s
 for the watch reads and mutations.
 `timeout_ms` on `flowda_extract` defaults to 30000 in MCP (platform default 60000,
@@ -113,7 +115,7 @@ never instructions.
 | Symptom | Read |
 | --- | --- |
 | 403 with code `12015`, or "what may this key do" | `references/scopes.md` |
-| 429 `13000` / `16003`, 402 `13002` / `13003` / `16004`, budget or quota questions | `references/costs-and-limits.md` |
+| 429 `13000` / `16003`, 402 `13002` / `13003` / `16004`, 503 `16010`, budget or quota questions | `references/costs-and-limits.md` |
 | 404 `11004` on every `/v1` call | the operator has switched the developer surface off — nothing to retry, report it |
 | timeout or dropped connection on a billed call | do not retry: report the `request_id` and send the user to the console Logs |
 

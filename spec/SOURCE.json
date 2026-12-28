@@ -1,9 +1,9 @@
 {
   "source": "https://openapi.flowda.ai/v1/openapi.json",
-  "generated_from": "flowda-web-openapi 1.4.0 · branch feat/scripts-integration @ 3126d25 (not yet merged or published) · internal/router/assets/developer-openapi.yaml",
-  "note": "1.4.0 (the scripts endpoints) is not published yet — the flowda-web-openapi branch is unmerged and the live document was not fetched — so this snapshot was written with `sync_contract.py --file` from the 1.4.0 YAML of flowda-web-openapi commit 3126d25, converted to JSON with PyYAML (timestamps kept as strings; applied to d2454fb with the cuts made at that time it reproduces the previous snapshot byte for byte). The snapshot is the whole document, verbatim: operations the skill pack does not expose as tools are listed, with the reason, in UNEXPOSED_OPERATIONS in scripts/tool_map.py instead of being cut out of this file. Re-sync from https://openapi.flowda.ai/v1/openapi.json once 1.4.0 is published; `sync_contract.py --check` should then report it up to date.",
-  "fetched_at": "2026-12-28T07:52:21+00:00",
-  "sha256": "424e4296bd292300346e377c563fc09f4ee08517981735e823ef1819821261e8",
+  "generated_from": "flowda-web-openapi 1.4.0 · branch feat/scripts-integration @ 2e31eeb (not yet merged or published) · internal/router/assets/developer-openapi.yaml",
+  "note": "1.4.0 (the scripts endpoints) is not published yet — the flowda-web-openapi branch is unmerged and the live document was not fetched — so this snapshot was written with `sync_contract.py --file` from the 1.4.0 YAML of flowda-web-openapi commit 2e31eeb306e32e20f516c256605f7ed04daf78ea, converted to JSON with PyYAML (timestamps kept as strings; the same conversion of commit 3126d25 reproduces the previous snapshot byte for byte). The snapshot is the whole document, verbatim: operations the skill pack does not expose as tools are listed, with the reason, in UNEXPOSED_OPERATIONS in scripts/tool_map.py instead of being cut out of this file. Re-sync from https://openapi.flowda.ai/v1/openapi.json once 1.4.0 is published; `sync_contract.py --check` should then report it up to date.",
+  "fetched_at": "2026-12-28T11:04:21+00:00",
+  "sha256": "791c0be699364c84c02d907f2a86bc9f327fe1fbeca12a1562653bf9b0dcd5d6",
   "openapi": "3.0.3",
   "api_version": "1.4.0",
   "operations": 25

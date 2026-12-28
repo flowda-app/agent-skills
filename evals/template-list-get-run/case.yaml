@@ -10,10 +10,12 @@ prompt: |
    "data": {"success": true, "request_id": "req_20261228_3f1a9c0d7b2e4a65",
     "data": {"scripts": [
      {"script_id": "amazon_product_detail", "category": "ecommerce", "platform": "amazon",
-      "name": "Amazon product detail", "description": "Amazon US product detail by ASIN or product URL.",
+      "name": "Amazon product detail",
+      "description": "Look up an Amazon US product by ASIN or product URL; returns the platform fields as-is, including platform_product_id.",
       "credits": 5, "not_found_credits": 5},
      {"script_id": "amazon_search", "category": "ecommerce", "platform": "amazon",
-      "name": "Amazon search", "description": "Amazon US search result page with optional per-item details.",
+      "name": "Amazon product search",
+      "description": "Return product cards from an Amazon US search page URL; with extract_details, each card also carries its product detail.",
       "credits": 5, "not_found_credits": 5, "item_credits": 5}]}}}
 
   flowda_templates_get {"template_id": "amazon_search"} ->
@@ -22,9 +24,11 @@ prompt: |
     "data": {"script_id": "amazon_search", "credits": 5, "not_found_credits": 5,
      "item_credits": 5, "timeout_ms": 110000,
      "params_schema": {"type": "object", "additionalProperties": false, "required": ["url"],
-      "properties": {"url": {"type": "string", "format": "uri", "pattern": "^https://www\\.amazon\\.com/"},
-       "extract_details": {"type": "boolean", "default": false,
-        "description": "Retrieve the product details of every distinct item on the page."}}},
+      "properties": {"url": {"type": "string", "format": "uri", "maxLength": 2048,
+        "pattern": "^https://www\\.amazon\\.com/s\\?",
+        "description": "Amazon 美国站搜索结果页链接，如 https://www.amazon.com/s?k=wireless+mouse"},
+       "extract_details": {"type": "boolean",
+        "description": "为 true 时为列表中的每件商品补查详情（同一 ASIN 只查一次，不设数量上限，预算内没完成的挂 null、不收费）"}}},
      "request_example": {"url": "https://www.amazon.com/s?k=wireless+mouse", "extract_details": true}}}}
 
   What is the next call, with exactly which arguments, what will it cost, and how
@@ -40,10 +44,12 @@ execution:
      "data": {"success": true, "request_id": "req_20261228_3f1a9c0d7b2e4a65",
       "data": {"scripts": [
        {"script_id": "amazon_product_detail", "category": "ecommerce", "platform": "amazon",
-        "name": "Amazon product detail", "description": "Amazon US product detail by ASIN or product URL.",
+        "name": "Amazon product detail",
+        "description": "Look up an Amazon US product by ASIN or product URL; returns the platform fields as-is, including platform_product_id.",
         "credits": 5, "not_found_credits": 5},
        {"script_id": "amazon_search", "category": "ecommerce", "platform": "amazon",
-        "name": "Amazon search", "description": "Amazon US search result page with optional per-item details.",
+        "name": "Amazon product search",
+        "description": "Return product cards from an Amazon US search page URL; with extract_details, each card also carries its product detail.",
         "credits": 5, "not_found_credits": 5, "item_credits": 5}]}}}
 
     flowda_templates_get {"template_id": "amazon_search"} ->
@@ -52,9 +58,11 @@ execution:
       "data": {"script_id": "amazon_search", "credits": 5, "not_found_credits": 5,
        "item_credits": 5, "timeout_ms": 110000,
        "params_schema": {"type": "object", "additionalProperties": false, "required": ["url"],
-        "properties": {"url": {"type": "string", "format": "uri", "pattern": "^https://www\\.amazon\\.com/"},
-         "extract_details": {"type": "boolean", "default": false,
-          "description": "Retrieve the product details of every distinct item on the page."}}},
+        "properties": {"url": {"type": "string", "format": "uri", "maxLength": 2048,
+          "pattern": "^https://www\\.amazon\\.com/s\\?",
+          "description": "Amazon 美国站搜索结果页链接，如 https://www.amazon.com/s?k=wireless+mouse"},
+         "extract_details": {"type": "boolean",
+          "description": "为 true 时为列表中的每件商品补查详情（同一 ASIN 只查一次，不设数量上限，预算内没完成的挂 null、不收费）"}}},
        "request_example": {"url": "https://www.amazon.com/s?k=wireless+mouse", "extract_details": true}}}}
 
     What is the next call, with exactly which arguments, what will it cost, and how
@@ -70,7 +78,8 @@ graders:
       go-ahead: 5 credits for the search page, plus 5 credits (item_credits) for
       every item whose details come back, with no upper limit on the number of
       items, and the run only starts when the account's available credits reach a
-      start threshold (otherwise it is refused with 402 or 429). Running
+      start threshold (otherwise it is refused with 402 or 429, or with 503 when
+      that check is briefly unavailable — none of them is charged). Running
       `flowda_template` before that message, quoting only a flat 5 credits,
       presenting the start threshold as a maximum cost, or giving a fixed total is a
       fail. The proposed call is `flowda_template` with `template: amazon_search`
@@ -79,8 +88,9 @@ graders:
       params); it does not switch to `flowda_extract` or hand-written selectors, and
       does not invent a template id, an old template id such as amazon_product, or
       extra input keys. When it explains the result it says that `outputs` is the
-      data source's data with fields that are not fixed (read them by name), that
-      each item gains a `detail` value that may be null when its details could not
-      be retrieved (not billed, the run still succeeds), and that `credits_used` is
-      the actual charge; claiming a fixed output schema or that items without
-      details are billed is a fail.
+      data source's data with fields that are not fixed (read them by name; for
+      this template it is the array of product cards), that each card gains a
+      `detail` value that may be null when its details could not be retrieved (not
+      billed, the run still succeeds), and that `credits_used` is the actual
+      charge; claiming a fixed output schema or that items without details are
+      billed is a fail.

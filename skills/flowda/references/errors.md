@@ -28,7 +28,7 @@ Only `flowda_account` and the three dictionaries legitimately omit the field.
 | `12015` | 403 | API key lacks this endpoint's scope | Add the scope named in `data.required_scope`; the key itself is valid. See [scopes.md](scopes.md) | No — fix the grant |
 | `13000` | 429 | Rate limit exceeded — or, for a template run with `extract_details`, the credits it needs are held by your own calls still in flight | Back off for the `Retry-After` time, then retry; reduce concurrency | Yes, after `Retry-After` |
 | `13002` | 402 | Daily quota exhausted | Stop for the day; the quota resets at UTC midnight. `details` shows the limit | No — not until the next UTC day |
-| `13003` | 402 | Credits exhausted — or, for a template run with `extract_details`, the available credits are below its start threshold | Tell the user; `details` gives the balance and when the period ends (`X-Credits-Period-End`). Below the start threshold, the same run without `extract_details` may still go through | No — nothing ran |
+| `13003` | 402 | Credits exhausted — or, for a template run with `extract_details`, the available credits are below its start threshold | Tell the user; `details` gives the balance and when the period ends (`X-Credits-Period-End`). Below the start threshold, `details` says only this run with `extract_details` was refused: calls without `extract_details` are not affected, so the same run without it may still go through | No — nothing ran |
 | `14000` | 500 | Storage unavailable | Report it; contact flowda if it persists | Transient, but never blind |
 | `16000` | 502 | The fetch service failed | Report it with the `request_id` | Transient, but never blind |
 | `16001` | 504 | The fetch service did not answer in time | Report it; the fetch may already have run and been billed | No blind retry |
@@ -40,6 +40,7 @@ Only `flowda_account` and the three dictionaries legitimately omit the field.
 | `16007` | 401 | Webhook signature invalid | Only returned on the platform callback endpoint, not by a tool call: report it to flowda | No |
 | `16008` | 409 | Conflicts with the job's current state | `details` names the conflict (for example `JOB_PAUSED`, or a check already running). Resume the job or wait; repeating the same call fails again | No |
 | `16009` | 500 | Configuration problem on flowda's side | Contact flowda. Retrying will not help, and it is **not** your API key | No |
+| `16010` | 503 | The request gate is temporarily unavailable — for a template run with `extract_details`, flowda could not complete its start-threshold credit check | Not a low balance, not a bad input and not your key: nothing ran and nothing was charged. Wait for `Retry-After`, then the same call may be sent again | Yes, after `Retry-After` |
 
 `details` is present only for `11000`, `13002`, `13003`, `16002`, `16004`, `16006`
 and `16008`. For `12015` the missing scope arrives in `data.required_scope` instead — that
@@ -47,9 +48,10 @@ is the only failure that carries `data`.
 
 ### Retryability, precisely
 
-The API's own advice is "retry later" for `10000`, `14000`, `16000`, `16001` and
-`16005`, "reduce concurrency and retry" for `16003`, and "back off using `Retry-After`"
-for `13000`. But there is no idempotency key, and a `16xxx` code comes from the fetch
+The API's own advice is "retry later" for `10000`, `14000`, `16000`, `16001`,
+`16005` and `16010`, "reduce concurrency and retry" for `16003`, and "back off using
+`Retry-After`" for `13000`. But there is no idempotency key, and a `16xxx` code
+(except `16010`, flowda's own gate refusing before anything ran) comes from the fetch
 service, which may already have run the fetch and billed it. So:
 
 - **Never retry a billed call in the same turn.** Report the platform code and the
@@ -58,7 +60,8 @@ service, which may already have run the fetch and billed it. So:
   `flowda_search_languages`, `flowda_templates_list`, `flowda_templates_get`.
 - **Safe to retry after fixing the cause:** a scope refusal (`12015`, nothing ran), a
   request the fetch service rejected (`16002`, nothing ran), and a `429` (`13000`, the
-  limiter refused the request) once `Retry-After` has passed.
+  limiter refused the request) or a `503` `16010` (flowda's own gate refused it before
+  anything ran) once `Retry-After` has passed.
 
 ## Platform codes (`data.code`)
 
@@ -74,7 +77,8 @@ also lands here: the documented remedy is to retry with `advanced_mode`),
 client-rendered page whose text never appeared: try `advanced_mode`, `wait_for_ms`, or another URL),
 `TARGET_UNSUPPORTED_FILE_TYPE` (a file type flowda does not deliver), `UNKNOWN_ERROR`.
 
-A platform failure is **not billed**: the body carries no `credits_used`, so a failed call costs
+A platform failure is **not billed**: the body carries no `credits_used` — and if one ever
+shows up on a `data.success: false` result it is still not charged — so a failed call costs
 nothing and there is nothing to check in the console. Do not tell the user to look for a charge.
 
 A `json` extraction is the one place where "extracted nothing" is **not** an error: the

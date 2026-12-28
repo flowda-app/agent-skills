@@ -5,7 +5,7 @@
 | Call | Credits |
 | --- | --- |
 | `flowda_account`, `flowda_regions`, `flowda_search_countries`, `flowda_search_languages` | 0 |
-| `flowda_templates_list`, `flowda_templates_get` | 0 (metadata; still written to the call log) |
+| `flowda_templates_list`, `flowda_templates_get` | 0, always (metadata; still written to the call log, at 0 credits) |
 | `flowda_extract` | 1 on a cache hit; 1 / 3 / 5 on a miss, by the strategy used (`data.meta.strategy_used`: `X1` / `X2` / `X3`). **+3 when `formats` contains `json`**, so 4 / 6 / 8 |
 | `flowda_template` | the template's own price, read from `flowda_templates_get`: `credits` on success, `not_found_credits` when the target does not exist (`outputs: null`), 0 when the run failed. `amazon_search` with `extract_details: true` adds `item_credits` for every item whose details came back, with no cap. See [Templates](#templates-flowda_template) |
 | `flowda_search` | per returned result; 0 when nothing is returned. Inline extraction (`extract_content: true`) is billed as well; `data.credits_used` is the total |
@@ -13,10 +13,12 @@
 | watch tools | about 1 credit per call; `flowda_watch_run_check` is a real fetch at 1 / 3 / 5, and 0 when the fetch failed |
 
 A **failed** call costs nothing: a platform failure (HTTP 200 with `data.success: false`,
-for example `TARGET_NO_CONTENT`) and a rejected or timed-out request carry no `credits_used`.
-The exception is a JSON extraction that succeeded with `outputs.json: null` — that is a
-success and is billed like any other JSON extraction — and likewise a template run whose
-target does not exist (`outputs: null`), billed at the template's `not_found_credits`.
+for example `TARGET_NO_CONTENT`) and a rejected or timed-out request carry no
+`credits_used` — and should a failed result still carry one, it is not charged either
+(this holds for every capability). The exception is a JSON extraction that succeeded
+with `outputs.json: null` — that is a success and is billed like any other JSON
+extraction — and likewise a template run whose target does not exist
+(`outputs: null`), billed at the template's `not_found_credits`.
 
 `data.credits_used` in the result is the truth for what this call cost — read it back to
 the user instead of quoting an estimate. The gateway pre-charges an estimate (1 credit
@@ -46,12 +48,18 @@ never quote one from memory. The result's `credits_used` is the charge.
 - **Start threshold**: such a call starts only when the available credits — the
   balance minus what your own in-flight calls hold — reach a start threshold that
   flowda derives from its operating configuration. Below it the call is refused with
-  402 / `13003` (the balance itself is short) or 429 / `13000` with `Retry-After`
-  (in-flight calls hold the balance); nothing reaches the data source and nothing is
-  charged. The threshold is not a cap: a call that starts is charged its actual
-  `credits_used`, which can exceed it and take the balance below zero.
-- Calls without `extract_details` only need a positive balance, like extract.
-- A failed run (`data.success: false`), a rejected request (400 / 404) and a 429 cost 0.
+  402 / `13003` (the balance itself is short; `details` says only this call with
+  `extract_details` was refused and calls without it are not affected) or 429 /
+  `13000` with `Retry-After` (in-flight calls hold the balance). When flowda cannot
+  complete this check — its credit store is briefly unavailable — the call is refused
+  with 503 / `16010` and `Retry-After` instead: not a low balance and not a bad input,
+  so retry after that delay. In all three cases nothing reaches the data source and
+  nothing is charged. The threshold is not a cap: a call that starts is charged its
+  actual `credits_used`, which can exceed it and take the balance below zero.
+- Calls without `extract_details` only need a positive balance, like extract; the
+  threshold, `13000` from it and `16010` do not apply to them.
+- A failed run (`data.success: false`), a rejected request (400 / 404), a 429 and a
+  503 cost 0.
 
 ## Free calls
 
@@ -94,7 +102,8 @@ MCP adds no rate limiting of its own: rps, quota and concurrency policy are deci
 - Code `13003` (HTTP 402) means the account's credits are exhausted until the period
   in `X-Credits-Period-End` ends; `details` says so. A template run with
   `extract_details` also gets `13003` when the available credits are below its start
-  threshold (see [Templates](#templates-flowda_template)).
+  threshold; then `details` says only that run was refused, and calls without
+  `extract_details` still go through (see [Templates](#templates-flowda_template)).
 - Code `16004` (402) is different: the *fetch service* has no credits left. Topping up
   is a flowda-side action — retrying cannot help.
 
@@ -112,9 +121,9 @@ and do not retry. The platform's own `timeout_ms` can be lower than the route bu
 | 70s | `flowda_watch_run_check` |
 | 130s | `flowda_extract`, `flowda_template`, `flowda_map` |
 
-A failed `flowda_template` execution and a failed `flowda_watch_run_check` fetch cost 0
-credits; do not assume the same for a failed `flowda_extract`, `flowda_search` or
-`flowda_map` — read `credits_used`. A timeout is not a guarantee that nothing ran:
+A platform failure (`data.success: false`) costs 0 credits on every capability —
+`flowda_template`, `flowda_watch_run_check`, `flowda_extract`, `flowda_search` and
+`flowda_map` alike. A timeout is not a guarantee that nothing ran:
 there is no idempotency key.
 
 ## MCP-side limits

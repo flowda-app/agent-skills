@@ -119,7 +119,13 @@ has its own price (read it with `flowda_templates_get`). The template ids change
 `amazon_product`, `amazon_bestsellers`, `walmart_search` and `walmart_category` are
 gone; the current ids are `amazon_product_detail`, `amazon_search`, `amazon_reviews`,
 `amazon_seller_feedback` and `walmart_product`, and `amazon_search` and
-`walmart_product` now take a page `url`.
+`walmart_product` now take a page `url`. Listing and describing templates is free;
+a run is charged its `credits_used`, and a failed run (`data.success: false`) costs
+nothing. A run of `amazon_search` with `extract_details` returns the product cards
+as an array, bills each retrieved detail, and only starts once the available
+credits reach a start threshold set by flowda: otherwise it is refused, uncharged,
+with 402 / `13003`, 429 / `13000`, or 503 / `16010` when that check is briefly
+unavailable (retry after `Retry-After`).
 
 ## Evals
 

@@ -81,9 +81,9 @@ as that question — wait for the user's answer.
    withdrawn without notice, so never hard-code a template id.
 2. `flowda_templates_get` — free, takes one `template_id`. Read
    `data.data.params_schema` (the **whole** input; unknown keys, `type` included, are
-   rejected), the prices, `timeout_ms`, and `request_example` — a ready-to-send input
-   whose values are samples: replace them with the user's. An unknown or withdrawn
-   template answers 404 with code `11004`.
+   rejected; field descriptions come as published, possibly not in English), the
+   prices, `timeout_ms`, and `request_example` — sample values: replace them with the
+   user's. An unknown or withdrawn template answers 404 with code `11004`.
 3. The cost gate above, then `flowda_template` with `template` (the template id) and
    `params` — the input object built from that schema, sent verbatim as the request
    body. Keep the input inside `params` and the id outside it.
@@ -95,9 +95,8 @@ as that question — wait for the user's answer.
 {"template": "amazon_product_detail", "params": {"asin": "B0CQP17FZW"}}
 ```
 
-The ASIN comes from the user, the template id from the current
-`flowda_templates_list`, and the `params` keys from that template's `params_schema` —
-never guess any of them.
+The ASIN comes from the user, the template id from the current list, and the `params`
+keys from that template's `params_schema` — never guess any of them.
 
 ## What exists today
 
@@ -105,43 +104,45 @@ The catalogue lists five templates at the time of writing; re-read it before use
 Ids from the earlier catalogue (`amazon_product`, `amazon_bestsellers`,
 `walmart_search`, `walmart_category`, …) no longer work.
 
-- `amazon_product_detail`: `asin` and/or `url` (at least one); optional `region`,
-  only `US`.
-- `amazon_search`: `url` of an Amazon search results page; optional
-  `extract_details` (default `false`) adds every listed item's details.
-- `amazon_reviews`: `url` of the product. `amazon_seller_feedback`: `url` of the
+- `amazon_product_detail`: `asin` and/or `url` (at least one); optional `region`, only
+  `US`. `amazon_reviews`: `url` of the product. `amazon_seller_feedback`: `url` of the
   seller page.
+- `amazon_search`: `url` of an Amazon search results page; `extract_details: true`
+  (optional) adds every listed item's details.
 - `walmart_product`: `url` of the product page (a bare item id becomes
   `https://www.walmart.com/ip/<item_id>`); optional 5-digit `zipcode`. Never put the
   ZIP code inside the `url` — that is rejected.
 
 ## Cost
 
-The charge is the result's `credits_used`, nothing else:
+The charge is the `credits_used` of a successful run, nothing else:
 
 - a successful run costs the template's `credits`;
 - a product or seller that does not exist (`outputs: null`) costs `not_found_credits`;
-- a failed run (`data.success: false`) and a rejected request cost 0;
+- a failed run (`data.success: false`) costs 0 even if it shows a `credits_used`, and
+  so does a refused request;
 - `amazon_search` with `extract_details: true` costs `credits` plus `item_credits` for
   every item whose details came back — `data.meta.details.succeeded` is that count.
-  Items without details and the data source's own retries are free. There is no cap:
-  a page with more items costs more.
+  Items without details and the data source's own retries are free. No cap: more
+  items cost more.
 
 Prices differ per template and can change, so read them from `flowda_templates_get`.
 A run with `extract_details: true` starts only when the account's available credits
 (balance minus what your own in-flight calls hold) reach a start threshold set by
-flowda: otherwise it answers 402 / `13003` (balance too low) or 429 / `13000` (the
-balance is held by calls still in flight). Nothing ran, nothing was charged. The
-threshold is not a cap — a run that starts can cost more.
+flowda: otherwise it answers 402 / `13003` (balance too low; only this run is refused,
+calls without `extract_details` are not affected), 429 / `13000` (the balance is held
+by calls still in flight) or 503 / `16010` (flowda could not run that check just now).
+Nothing ran, nothing was charged. The threshold is no cap: a started run may cost more.
 
 ## Read the result
 
 - `data.outputs` is the data source's data **as delivered**: an object, an array or
-  `null`, with fields that are not fixed and differ per template. Read the fields you
-  need by name, ignore the rest, and never invent field names or descriptions.
+  `null`, with fields that are not fixed and differ per template (for `amazon_search`,
+  the array of product cards). Read the fields you need by name, ignore the rest, and
+  never invent field names or descriptions.
 - `data.success: true` with `data.outputs: null` means the product or seller does not
   exist. Report "not found" — a success, billed at `not_found_credits`, not a failure.
-- With `extract_details`, each listed item gains a `detail` key: its details, or `null`
+- With `extract_details`, each product card gains a `detail` key: its details, or `null`
   when they could not be retrieved; the run still succeeds. `data.meta.details`
   (`requested`, `succeeded`, `skipped`, `failed[]` with a `code` each) is a summary.
 - `data.meta.synced_at` and `data.meta.is_stale` say how fresh the data is (`null` when
@@ -159,12 +160,11 @@ threshold is not a cap — a run that starts can cost more.
 - 404 / `11004`: the template does not exist or was withdrawn; re-read the list.
 - 429 / `13000` or `16003` (the data source is rate limiting or out of daily quota):
   nothing was charged; wait for `Retry-After` before calling again.
+- 503 / `16010` with `extract_details`: not a low balance and not a bad input — the
+  threshold check was briefly unavailable. Nothing ran; retry after `Retry-After`.
 - A timeout or a dropped connection: the run may have finished and been billed. Do not
-  run it again — report the `request_id` and send the user to the console Logs.
-
-Never re-run a template just to see a result again — a second run is a new billed call.
-When the user needs the original result, send them to the console Logs with its
-`request_id`.
+  run it again — report the `request_id` and send the user to the console Logs, also
+  when they only want to see a finished result again: a second run is billed again.
 
 ## Long and large results
 
