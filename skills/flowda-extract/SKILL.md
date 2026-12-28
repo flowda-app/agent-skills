@@ -1,6 +1,6 @@
 ---
 name: flowda-extract
-description: Fetch, read or scrape one known public web page and return its content as markdown, links, raw HTML, clean HTML or structured JSON fields extracted against a schema or a plain-language prompt, with optional main-content extraction, cache control, custom headers, a post-load wait and an egress region. Use when the user gives a URL or says "fetch this page", "read/scrape this page", "get the text of this article", "get the links from this page", "pull the price and stock out of this page" (use the json format), or when you need one page's content before deciding what to do next. Not for enumerating a whole site's URLs (use flowda_map), not for sites with a maintained template such as Amazon or Walmart product, search, bestsellers or category pages (use flowda_template), and not for discovering an unknown site from a topic or keyword (use flowda_search).
+description: Fetch, read or scrape one known public web page and return its content as markdown, links, raw HTML, clean HTML or structured JSON fields extracted against a schema or a plain-language prompt, with optional main-content extraction, cache control, custom headers, a post-load wait and an egress region. Use when the user gives a URL or says "fetch this page", "read/scrape this page", "get the text of this article", "get the links from this page", "pull the price and stock out of this page" (use the json format), or when you need one page's content before deciding what to do next. Not for enumerating a whole site's URLs (use flowda_map), not for Amazon or Walmart US pages a published template covers — product, search, reviews or seller feedback (use flowda_template), and not for discovering an unknown site from a topic or keyword (use flowda_search).
 ---
 
 # flowda_extract
@@ -32,8 +32,8 @@ watch for changes.
 6. **Confirm before state changes and recurring cost.** Creating, updating, pausing,
    resuming or deleting a monitor job — and anything that starts a recurring charge —
    needs the user's explicit go-ahead. State the expected cost in credits before
-   every billed call: a template execution is 5 credits (an empty result is still 5),
-   and a watch job bills per check on its schedule.
+   every billed call: a template run costs what `flowda_templates_get` reports, plus
+   a charge per enriched item when `extract_details` is on; a watch job bills per check.
 
 ## When to use it
 
@@ -45,8 +45,8 @@ watch for changes.
 ## When not to use it
 
 - You need the URL list of a whole site: use `flowda_map`.
-- The site is covered by a maintained template (Amazon/Walmart product, search,
-  bestsellers, category): use `flowda_template`, which returns structured records.
+- A published template covers the page (Amazon/Walmart US product, Amazon search,
+  reviews, seller feedback): use `flowda_template`.
 - You only have a topic or keyword, not a URL: use `flowda_search`.
 - The user wants to keep checking a page for changes over time: that is a monitor
   job (`flowda_watch_create`), not a loop of extracts.

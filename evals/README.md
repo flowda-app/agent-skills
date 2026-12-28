@@ -113,5 +113,5 @@ Notes:
 | `monitor-confirm-webhook` | Monitoring asks for confirmation and a public webhook before creating a job |
 | `search-dictionaries` | Search country/language come from the right dictionaries; language codes are case-sensitive |
 | `quote-request-id` | Every reported result quotes the actual `request_id` |
-| `template-list-get-run` | Templates go list -> get -> run; no hand-written selectors |
+| `template-list-get-run` | Templates go list -> get -> cost gate -> run: the price comes from `flowda_templates_get`, `amazon_search` with `extract_details` is billed per enriched item with no cap and only starts above a start threshold, `outputs` fields are not fixed and `detail` may be `null`; no hand-written selectors (offline: the prompt embeds sample catalogue responses) |
 | `map-site-pages` | "Which pages exist on this site" routes to map |

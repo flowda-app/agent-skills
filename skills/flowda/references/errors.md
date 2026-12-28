@@ -6,7 +6,7 @@ Two layers can fail, and you must check both:
    409/429/500/502/503/504). The tool returns `ok: false` with `code`, `message`,
    `request_id`, and `details` for the codes marked below.
 2. **The fetch platform** — HTTP 200, outer `code: 0`, but `data.success: false` with a
-   platform `code` (`TARGET_…`, `TEMPLATE_MISMATCH`, …). This is a failure, not a
+   platform `code` (`TARGET_…`, `UNKNOWN_ERROR`, …). This is a failure, not a
    successful fetch.
 
 A 2xx capability response **without** `data.success` is also treated as a failure by
@@ -19,19 +19,20 @@ Only `flowda_account` and the three dictionaries legitimately omit the field.
 | --- | --- | --- | --- | --- |
 | `10000` | 500 | Internal error on flowda's side | Report it with the `request_id`; contact flowda if it persists | Transient, but never blind — see the note below |
 | `11000` | 400 | Invalid request (our validation) | Fix the fields named in `details`; do not repeat the call unchanged | No |
-| `11004` | 404 | Not found | Check the path/id, and that a job or check belongs to this account. If **every** `/v1` route 404s, the operator has switched the developer surface off — there is nothing to retry | No |
+| `11004` | 404 | Not found | Check the path/id, and that a job or check belongs to this account. For `flowda_templates_get` / `flowda_template` it means the template does not exist or was withdrawn — re-read `flowda_templates_list`. If **every** `/v1` route 404s, the operator has switched the developer surface off — there is nothing to retry | No |
 | `11005` | 405 | Method not allowed | Use the documented method (the tools already do) | No |
 | `12001` | 401 | Authentication required | No credential was sent: configure an API key in the MCP client | No |
 | `12002` | 401 | Invalid or expired session token | Sign in again; for MCP use an API key instead of a session | No |
 | `12003` | 403 | Forbidden | Account disabled, or a console write request failed its origin check | No |
 | `12014` | 401 | API key invalid, revoked or expired | Check and rotate the key in the console | No |
 | `12015` | 403 | API key lacks this endpoint's scope | Add the scope named in `data.required_scope`; the key itself is valid. See [scopes.md](scopes.md) | No — fix the grant |
-| `13000` | 429 | Rate limit exceeded | Back off for the `Retry-After` time, then retry; reduce concurrency | Yes, after `Retry-After` |
+| `13000` | 429 | Rate limit exceeded — or, for a template run with `extract_details`, the credits it needs are held by your own calls still in flight | Back off for the `Retry-After` time, then retry; reduce concurrency | Yes, after `Retry-After` |
 | `13002` | 402 | Daily quota exhausted | Stop for the day; the quota resets at UTC midnight. `details` shows the limit | No — not until the next UTC day |
+| `13003` | 402 | Credits exhausted — or, for a template run with `extract_details`, the available credits are below its start threshold | Tell the user; `details` gives the balance and when the period ends (`X-Credits-Period-End`). Below the start threshold, the same run without `extract_details` may still go through | No — nothing ran |
 | `14000` | 500 | Storage unavailable | Report it; contact flowda if it persists | Transient, but never blind |
 | `16000` | 502 | The fetch service failed | Report it with the `request_id` | Transient, but never blind |
 | `16001` | 504 | The fetch service did not answer in time | Report it; the fetch may already have run and been billed | No blind retry |
-| `16002` | 400 | The fetch service rejected the request | Fix what `details` names. For extract: `EXTRACTION_SELECTION_EMPTY` (`exclude_tags` removed all body text) or `EXTRACTION_OUTPUT_TOO_LARGE` (reduce `formats`); for `formats: ["json"]` also `JSON_OPTIONS_MISSING` (`json_options` omitted, or neither `schema` nor `prompt` had content) and `JSON_SCHEMA_INVALID` (the schema was rejected — the message names the position). For templates: unknown `template_id`, unsupported query parameter, invalid field | No — fix the request |
+| `16002` | 400 | The fetch service rejected the request | Fix what `details` names. For extract: `EXTRACTION_SELECTION_EMPTY` (`exclude_tags` removed all body text) or `EXTRACTION_OUTPUT_TOO_LARGE` (reduce `formats`); for `formats: ["json"]` also `JSON_OPTIONS_MISSING` (`json_options` omitted, or neither `schema` nor `prompt` had content) and `JSON_SCHEMA_INVALID` (the schema was rejected — the message names the position). For templates: the input does not fit the template's `params_schema` — `details` names the field, for example `The request body is invalid(url).` for a non-US link or a ZIP code inside a Walmart URL | No — fix the request |
 | `16003` | 429 | The fetch service is rate limiting | Reduce concurrency and back off. The fetch may have been attempted, so confirm before retrying a billed call | Transient, but never blind |
 | `16004` | 402 | The fetch service has no credits left | Contact flowda to top up; retrying cannot help | No |
 | `16005` | 503 | The fetch service is unreachable | Report it with the `request_id` | Transient, but never blind |
@@ -40,8 +41,8 @@ Only `flowda_account` and the three dictionaries legitimately omit the field.
 | `16008` | 409 | Conflicts with the job's current state | `details` names the conflict (for example `JOB_PAUSED`, or a check already running). Resume the job or wait; repeating the same call fails again | No |
 | `16009` | 500 | Configuration problem on flowda's side | Contact flowda. Retrying will not help, and it is **not** your API key | No |
 
-`details` is present only for `11000`, `13002`, `16002`, `16004`, `16006` and
-`16008`. For `12015` the missing scope arrives in `data.required_scope` instead — that
+`details` is present only for `11000`, `13002`, `13003`, `16002`, `16004`, `16006`
+and `16008`. For `12015` the missing scope arrives in `data.required_scope` instead — that
 is the only failure that carries `data`.
 
 ### Retryability, precisely
@@ -86,11 +87,16 @@ warning, and never present it as a failed fetch or retry it as one. The two real
 `json` in `formats` is rejected the same way — `16002`, with
 `The request body is invalid(body.json_options)` in `details`, and nothing is fetched or billed.
 
-**template**: `TARGET_SITE_ERROR`, `TARGET_DNS_ERROR`, `TARGET_TIMEOUT`,
-`TARGET_SSL_ERROR`, `TARGET_ALL_ENGINES_FAILED`, `TEMPLATE_MISMATCH` (the page no
-longer matches the template contract — re-read `flowda_templates_get` and check the
-identifier), `UNKNOWN_ERROR`. A missing product or an empty listing is **not** one of
-these: it is a success with `outputs: null`, and it is billed.
+**template**: `TARGET_ALL_ENGINES_FAILED`, `TARGET_TIMEOUT`, `TARGET_SITE_ERROR`,
+`UNKNOWN_ERROR` (also used when the result failed the template's own check before
+delivery). None of them is billed. A product or seller that does not exist is **not**
+one of these: it is a success with `outputs: null`, billed at the template's
+`not_found_credits`. With `extract_details`, an item whose details are missing does not
+fail the run either: its `detail` is `null` and `data.meta.details.failed[]` names a
+code per item (a `TARGET_*` code, `TARGET_NOT_FOUND`, `ITEM_KEY_MISSING`,
+`ATTACH_CONFLICT` or `RATE_LIMITED`) — report those as missing details, not as errors.
+For templates a 429 `16003` means the data source is rate limiting or out of its daily
+quota; `Retry-After` is its own value and nothing was charged.
 
 **map**: `INVALID_REQUEST`, `INVALID_API_KEY`, `INSUFFICIENT_CREDITS`,
 `RATE_LIMITED`, `INTERNAL_ERROR`, `TARGET_ALL_ENGINES_FAILED`, `TARGET_TIMEOUT`,
@@ -139,9 +145,10 @@ Examples:
 > `request_id` `req_…`). Add the `map` scope in the console and the call can be
 > retried — the refused call did not run.
 
-> The request was rejected before fetching (`16002`): "Unknown template_id
-> \"walmart_productt\"". Fix the template id — `flowda_templates_list` has the current
-> ids — and call again.
+> The request was rejected before running (`16002`): "The request body is
+> invalid(url)." — `walmart_product` takes a `https://www.walmart.com/` product URL
+> without a ZIP code in it; pass the ZIP code as `zipcode`. Nothing ran and nothing was
+> charged, so fix the `url` and call again.
 
 > The JSON extraction of `https://example.com/products/widget` found nothing
 > (`json_extraction_failed`). The API reports that as a success: the page was fetched,

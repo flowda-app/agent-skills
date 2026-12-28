@@ -1,6 +1,6 @@
 ---
 name: flowda-map
-description: Enumerate the URLs that exist on a known website using its sitemaps and discovered links, returning records with url, optional title and optional description, capped by limit. Use when the user asks "what pages exist on this site", "list the pages under this section", "map this site", "find the docs or pricing page on this domain", or when you need candidate URLs before fetching content with flowda_extract. Not for page content (use flowda_extract), not for web-wide discovery from a topic or keyword (use flowda_search), and not for supported Amazon or Walmart pages covered by a maintained template (use flowda_template). Billed by discovery volume, so start with a small limit.
+description: Enumerate the URLs that exist on a known website using its sitemaps and discovered links, returning records with url, optional title and optional description, capped by limit. Use when the user asks "what pages exist on this site", "list the pages under this section", "map this site", "find the docs or pricing page on this domain", or when you need candidate URLs before fetching content with flowda_extract. Not for page content (use flowda_extract), not for web-wide discovery from a topic or keyword (use flowda_search), and not for supported Amazon or Walmart pages covered by a published template (use flowda_template). Billed by discovery volume, so start with a small limit.
 ---
 
 # flowda_map
@@ -32,8 +32,8 @@ it returns no page body and keeps no history.
 6. **Confirm before state changes and recurring cost.** Creating, updating, pausing,
    resuming or deleting a monitor job — and anything that starts a recurring charge —
    needs the user's explicit go-ahead. State the expected cost in credits before
-   every billed call: a template execution is 5 credits (an empty result is still 5),
-   and a watch job bills per check on its schedule.
+   every billed call: a template run costs what `flowda_templates_get` reports, plus
+   a charge per enriched item when `extract_details` is on; a watch job bills per check.
 
 ## When to use it
 

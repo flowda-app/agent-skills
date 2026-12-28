@@ -5,10 +5,10 @@ Pick by what the user already has, not by which tool sounds closest.
 
 | Capability | Answers | Returns | Cost | Use something else when |
 | --- | --- | --- | --- | --- |
-| `flowda_extract` | "What does this page say?" (or "pull these fields out of it") | The page in the formats you asked for: `markdown`, `raw_html`, `clean_html`, `links`, or `json` — structured fields shaped by `json_options.schema` / `json_options.prompt` | 1 on a cache hit, else 1 / 3 / 5 by strategy; +3 when `json` is requested (4 / 6 / 8) | The URL is unknown (search) or the site is a supported retailer with a template (template) |
+| `flowda_extract` | "What does this page say?" (or "pull these fields out of it") | The page in the formats you asked for: `markdown`, `raw_html`, `clean_html`, `links`, or `json` — structured fields shaped by `json_options.schema` / `json_options.prompt` | 1 on a cache hit, else 1 / 3 / 5 by strategy; +3 when `json` is requested (4 / 6 / 8) | The URL is unknown (search) or a published template covers the page (template) |
 | `flowda_search` | "What is out there about X?" | Result list: `position`, `title`, `url`, `snippet` (plus `date` for news), optionally each result's extracted content | Per returned result; 0 when nothing is returned | The user already named the URL (extract) or wants one site's URL list (map) |
 | `flowda_map` | "Which pages exist on this site?" | `{url, title?, description?}` entries | By discovery volume | The user wants page content (extract) or links about a topic (search) |
-| `flowda_template` | "Give me the structured fields for this Amazon/Walmart page" | Records shaped by the template's output schema; `meta.fields` describes them | Flat 5, even when the result is empty | The site is not a supported template site (extract) |
+| `flowda_template` | "Get me this Amazon/Walmart product, its reviews or seller feedback, or this Amazon search" | The data source's data as delivered — fields not fixed; `null` when the target does not exist | The template's price from `flowda_templates_get`; `amazon_search` with `extract_details` adds a charge per enriched item, no cap | No template covers the page (extract) |
 | watch tools | "Tell me when this page changes" | A job with a schedule and status; checks; diffs | About 1 credit per job call; a real check is 1 / 3 / 5 | The user wants the content once (extract) |
 
 ## What each capability actually returns
@@ -35,10 +35,13 @@ failing the search.
 `description`; it is `null` when nothing was discovered. `data.meta.count` is the
 count. It returns links, never page content.
 
-**template** — `data.outputs` is an array of records, one record for a detail
-template, `null` when there was no content. `data.meta.count` and
-`data.meta.fields` (labels/descriptions keyed by field path) describe what you got. A
-successful but empty result still costs 5 credits; a failed execution
+**template** — `data.outputs` is the data source's data as delivered: an object, an
+array or `null`, with fields that are not fixed and differ per template — read the ones
+you need by name and never invent a schema (there is no `meta.fields`). `null` with
+`data.success: true` means the target does not exist: a success, billed at the
+template's `not_found_credits`. With `extract_details` (`amazon_search`) every listed
+item gains a `detail` key (its details, or `null`), and `data.meta.details` summarises
+the lookups; `data.credits_used` is the actual charge. A failed run
 (`data.success: false`) costs 0.
 
 **watch** — a job object (`job_id`, `status`, `schedule`, `next_run_at`,
@@ -54,9 +57,9 @@ diff. Details and traps: [watch-lifecycle.md](watch-lifecycle.md).
   then `flowda_extract` the results the user picks. When the user wants the content
   of the top results in one go, `flowda_search` with `extract_content: true` avoids a
   second round of calls, at the price of per-result extraction credits.
-- **Retailer → structured data.** `flowda_templates_list` (free) → `flowda_templates_get`
-  (free) for the exact input and output schema → `flowda_template`. Writing your own
-  selectors is not supported; for an unsupported site use `flowda_extract`.
+- **Retailer → data.** `flowda_templates_list` (free) → `flowda_templates_get` (free) for
+  the input schema and the price → state the price → `flowda_template`. Writing your
+  own selectors is not supported; for a page no template covers use `flowda_extract`.
 - **Baseline → monitor.** `flowda_watch_create` with a schedule, then — only if the
   user wants a baseline now and accepts the cost — `flowda_watch_run_check`. A first
   successful check is a baseline (`data.meta.is_baseline: true`, `changed: false`,
@@ -74,16 +77,17 @@ diff. Details and traps: [watch-lifecycle.md](watch-lifecycle.md).
    home page — its `links` format is the links on that page, not the site's URL set,
    and there is no crawl endpoint.
 4. **"Pull the price and stock for this Amazon ASIN."** → `flowda_templates_list` →
-   `flowda_templates_get` (find the identifier key, e.g. `asin`) → `flowda_template`.
-   Flat 5 credits, one record. *Near miss:* `flowda_extract` on the product page: it
-   returns a page representation — or, with `formats: ["json"]` and a schema, a
-   best-effort extraction of the fields you name, but never the template's maintained
-   contract — and costs 1 / 3 / 5, plus 3 for `json`.
-5. **"Get me everything on amazon.com about X."** → `flowda_templates_list` to see
-   whether a search/category template covers it; if not, `flowda_search` restricted to
-   that site's results, or `flowda_extract` on the specific page. Take template ids only
-   from `flowda_templates_list` — an unrecognised id is rejected, with the id named in
-   the error.
+   `flowda_templates_get` for `amazon_product_detail` (input `asin`, and its price) →
+   state the price → `flowda_template`. *Near miss:* `flowda_extract` on the product
+   page: it returns a page representation — or, with `formats: ["json"]` and a schema,
+   a best-effort extraction of the fields you name — and costs 1 / 3 / 5, plus 3 for
+   `json`.
+5. **"Get me everything on amazon.com about X."** → `flowda_templates_list`:
+   `amazon_search` takes an Amazon search URL (`https://www.amazon.com/s?k=X`), and
+   `extract_details` adds every item's details at a per-item price with no cap — say so
+   before turning it on. For a page no template covers, `flowda_search` or
+   `flowda_extract` on the page. Take template ids only from the current list — an
+   unknown id is rejected.
 6. **"Tell me when this page changes."** → `flowda_watch_create`. If the user has no
    public endpoint, omit `webhook_url` and poll `flowda_watch_list_checks` instead.
    *Near miss:* calling `flowda_extract` again later — that is a one-off fetch, not a
@@ -115,7 +119,7 @@ instead of a rejected paid one. Where a scope or key rule matters, see
 | "What does this page say?" (URL given) | `flowda_extract` — fetch the named URL |
 | "Find recent articles about X" | `flowda_search` with `source: news` and `time_range: week`; extract only the chosen one |
 | "Which pages does this site have?" | `flowda_map` with `domain_filter: domain` and a modest `limit`; summarise URLs |
-| "Get the Amazon/Walmart data for this item" | `flowda_templates_list` → `flowda_templates_get` → `flowda_template` |
+| "Get the Amazon/Walmart data for this item" | `flowda_templates_list` → `flowda_templates_get` → state the price → `flowda_template` |
 | "Tell me when this page changes" | `flowda_watch_create` (confirm first); webhook if they have a public endpoint, else poll `flowda_watch_list_checks` |
 | "Check it right now" | `flowda_watch_run_check` (real fetch, costs credits, may take 70s) |
 | "Show me what changed" | `flowda_watch_list_checks` for summaries → `flowda_watch_get_check` for the diff |

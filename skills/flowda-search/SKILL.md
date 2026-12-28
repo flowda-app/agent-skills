@@ -33,8 +33,8 @@ call. `source` selects the corpus: `web` (default), `news`, `shopping` or `schol
 6. **Confirm before state changes and recurring cost.** Creating, updating, pausing,
    resuming or deleting a monitor job — and anything that starts a recurring charge —
    needs the user's explicit go-ahead. State the expected cost in credits before
-   every billed call: a template execution is 5 credits (an empty result is still 5),
-   and a watch job bills per check on its schedule.
+   every billed call: a template run costs what `flowda_templates_get` reports, plus
+   a charge per enriched item when `extract_details` is on; a watch job bills per check.
 
 ## When search is the right tool
 

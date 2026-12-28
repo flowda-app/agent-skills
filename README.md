@@ -109,7 +109,16 @@ returns 403 with code `12015` and `data.required_scope` naming the missing scope
 | `flowda-extract` | Read one page as markdown, raw HTML, clean HTML or links, or extract structured JSON fields against a schema or a prompt. |
 | `flowda-search` | Search the web (billed per result), optionally extracting each result inline. |
 | `flowda-map` | List the URLs of a site, with sitemap, domain-filter and limit controls. |
-| `flowda-template` | Run one of the six published Amazon / Walmart extraction templates: list, get, run. |
+| `flowda-template` | Run a published Amazon / Walmart US template — product details, search (optionally with every item's details), reviews, seller feedback, Walmart product: list, get (input schema and price), run. |
+
+**Templates moved to the `/v1/scripts` endpoints.** The three template tools keep
+their names and their `{template, params}` shape but now call `GET /v1/scripts`,
+`GET /v1/scripts/{script_id}` and `POST /v1/scripts/{script_id}`, and each template
+has its own price (read it with `flowda_templates_get`). The template ids changed:
+`amazon_product`, `amazon_bestsellers`, `walmart_search` and `walmart_category` are
+gone; the current ids are `amazon_product_detail`, `amazon_search`, `amazon_reviews`,
+`amazon_seller_feedback` and `walmart_product`, and `amazon_search` and
+`walmart_product` now take a page `url`.
 | `flowda-watch` | Monitor a page on a schedule, receive webhook callbacks or poll, read diffs and check history. |
 
 ## Evals

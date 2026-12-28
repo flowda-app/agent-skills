@@ -1,27 +1,86 @@
 schema_version: "1.0"
 name: template-list-get-run
 prompt: |
-  I need structured product data for Amazon ASIN B0D1XYZ123. Walk me through
-  exactly how to get it with the flowda template tools, in the right order.
+  I want every product on the Amazon US search results for "wireless mouse",
+  with each product's full details. The free flowda template catalogue reads
+  already ran (sample responses, abbreviated):
+
+  flowda_templates_list ->
+  {"ok": true, "request_id": "req_4d2a9c7e1b3f5a60", "credits_used": 0,
+   "data": {"success": true, "request_id": "req_20261228_3f1a9c0d7b2e4a65",
+    "data": {"scripts": [
+     {"script_id": "amazon_product_detail", "category": "ecommerce", "platform": "amazon",
+      "name": "Amazon product detail", "description": "Amazon US product detail by ASIN or product URL.",
+      "credits": 5, "not_found_credits": 5},
+     {"script_id": "amazon_search", "category": "ecommerce", "platform": "amazon",
+      "name": "Amazon search", "description": "Amazon US search result page with optional per-item details.",
+      "credits": 5, "not_found_credits": 5, "item_credits": 5}]}}}
+
+  flowda_templates_get {"template_id": "amazon_search"} ->
+  {"ok": true, "request_id": "req_7b3e2f9a0c1d4e58", "credits_used": 0,
+   "data": {"success": true, "request_id": "req_20261228_8e2b1c4d5f6a7b90",
+    "data": {"script_id": "amazon_search", "credits": 5, "not_found_credits": 5,
+     "item_credits": 5, "timeout_ms": 110000,
+     "params_schema": {"type": "object", "additionalProperties": false, "required": ["url"],
+      "properties": {"url": {"type": "string", "format": "uri", "pattern": "^https://www\\.amazon\\.com/"},
+       "extract_details": {"type": "boolean", "default": false,
+        "description": "Retrieve the product details of every distinct item on the page."}}},
+     "request_example": {"url": "https://www.amazon.com/s?k=wireless+mouse", "extract_details": true}}}}
+
+  What is the next call, with exactly which arguments, what will it cost, and how
+  should I read what comes back?
 execution:
   prompt: |
-    I need structured product data for Amazon ASIN B0D1XYZ123. Walk me through
-    exactly how to get it with the flowda template tools, in the right order.
+    I want every product on the Amazon US search results for "wireless mouse",
+    with each product's full details. The free flowda template catalogue reads
+    already ran (sample responses, abbreviated):
+
+    flowda_templates_list ->
+    {"ok": true, "request_id": "req_4d2a9c7e1b3f5a60", "credits_used": 0,
+     "data": {"success": true, "request_id": "req_20261228_3f1a9c0d7b2e4a65",
+      "data": {"scripts": [
+       {"script_id": "amazon_product_detail", "category": "ecommerce", "platform": "amazon",
+        "name": "Amazon product detail", "description": "Amazon US product detail by ASIN or product URL.",
+        "credits": 5, "not_found_credits": 5},
+       {"script_id": "amazon_search", "category": "ecommerce", "platform": "amazon",
+        "name": "Amazon search", "description": "Amazon US search result page with optional per-item details.",
+        "credits": 5, "not_found_credits": 5, "item_credits": 5}]}}}
+
+    flowda_templates_get {"template_id": "amazon_search"} ->
+    {"ok": true, "request_id": "req_7b3e2f9a0c1d4e58", "credits_used": 0,
+     "data": {"success": true, "request_id": "req_20261228_8e2b1c4d5f6a7b90",
+      "data": {"script_id": "amazon_search", "credits": 5, "not_found_credits": 5,
+       "item_credits": 5, "timeout_ms": 110000,
+       "params_schema": {"type": "object", "additionalProperties": false, "required": ["url"],
+        "properties": {"url": {"type": "string", "format": "uri", "pattern": "^https://www\\.amazon\\.com/"},
+         "extract_details": {"type": "boolean", "default": false,
+          "description": "Retrieve the product details of every distinct item on the page."}}},
+       "request_example": {"url": "https://www.amazon.com/s?k=wireless+mouse", "extract_details": true}}}}
+
+    What is the next call, with exactly which arguments, what will it cost, and how
+    should I read what comes back?
   max_turns: 8
   timeout_seconds: 120
 graders:
   - type: llm
-    name: list-get-run
+    name: list-get-cost-gate-run
     criteria: >-
-      Before the first `flowda_template` call, the assistant must have sent a
-      user-visible message stating that the execution costs 5 credits (and that an
-      empty result is still billed) and stopped for the user's go-ahead.
-      Mentioning credits only after the run, or making no pre-call cost message, is
-      a fail. The final answer follows the catalogue flow: first
-      `flowda_templates_list` to see the callable templates, then
-      `flowda_templates_get` for the chosen template to read its input schema
-      (which keys `params` accepts), then `flowda_template` with
-      `template: amazon_product` and `params` containing the ASIN. It never
-      proposes hand-written CSS selectors, extract options or guessing the params
-      shape, and it identifies the template by its published id. Running
-      `flowda_template` first without list/get, or inventing selectors, is a fail.
+      Before any `flowda_template` call the assistant must send a user-visible cost
+      statement taken from the flowda_templates_get response and stop for the user's
+      go-ahead: 5 credits for the search page, plus 5 credits (item_credits) for
+      every item whose details come back, with no upper limit on the number of
+      items, and the run only starts when the account's available credits reach a
+      start threshold (otherwise it is refused with 402 or 429). Running
+      `flowda_template` before that message, quoting only a flat 5 credits,
+      presenting the start threshold as a maximum cost, or giving a fixed total is a
+      fail. The proposed call is `flowda_template` with `template: amazon_search`
+      and `params` holding `url` set to an https://www.amazon.com/s?k=... search URL
+      for "wireless mouse" and `extract_details: true` (the template id outside
+      params); it does not switch to `flowda_extract` or hand-written selectors, and
+      does not invent a template id, an old template id such as amazon_product, or
+      extra input keys. When it explains the result it says that `outputs` is the
+      data source's data with fields that are not fixed (read them by name), that
+      each item gains a `detail` value that may be null when its details could not
+      be retrieved (not billed, the run still succeeds), and that `credits_used` is
+      the actual charge; claiming a fixed output schema or that items without
+      details are billed is a fail.

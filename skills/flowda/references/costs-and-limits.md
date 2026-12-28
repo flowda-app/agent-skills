@@ -7,7 +7,7 @@
 | `flowda_account`, `flowda_regions`, `flowda_search_countries`, `flowda_search_languages` | 0 |
 | `flowda_templates_list`, `flowda_templates_get` | 0 (metadata; still written to the call log) |
 | `flowda_extract` | 1 on a cache hit; 1 / 3 / 5 on a miss, by the strategy used (`data.meta.strategy_used`: `X1` / `X2` / `X3`). **+3 when `formats` contains `json`**, so 4 / 6 / 8 |
-| `flowda_template` | flat 5 per execution, including a successful but empty result; 0 when the execution failed |
+| `flowda_template` | the template's own price, read from `flowda_templates_get`: `credits` on success, `not_found_credits` when the target does not exist (`outputs: null`), 0 when the run failed. `amazon_search` with `extract_details: true` adds `item_credits` for every item whose details came back, with no cap. See [Templates](#templates-flowda_template) |
 | `flowda_search` | per returned result; 0 when nothing is returned. Inline extraction (`extract_content: true`) is billed as well; `data.credits_used` is the total |
 | `flowda_map` | by discovery volume; `data.credits_used` reports the charge and is absent when nothing was billed |
 | watch tools | about 1 credit per call; `flowda_watch_run_check` is a real fetch at 1 / 3 / 5, and 0 when the fetch failed |
@@ -15,12 +15,13 @@
 A **failed** call costs nothing: a platform failure (HTTP 200 with `data.success: false`,
 for example `TARGET_NO_CONTENT`) and a rejected or timed-out request carry no `credits_used`.
 The exception is a JSON extraction that succeeded with `outputs.json: null` — that is a
-success and is billed like any other JSON extraction.
+success and is billed like any other JSON extraction — and likewise a template run whose
+target does not exist (`outputs: null`), billed at the template's `not_found_credits`.
 
 `data.credits_used` in the result is the truth for what this call cost — read it back to
 the user instead of quoting an estimate. The gateway pre-charges an estimate (1 credit
-for most calls, 5 for `flowda_template`; the zero-cost catalogue reads are pre-charged
-1 for quota accounting only) to reserve quota; the estimate is not the charge.
+for most calls, 5 for `flowda_template`; the zero-cost template catalogue reads are not
+pre-charged) to reserve quota; the estimate is not the charge.
 
 The extract JSON surcharge is **3 credits, once per call**, added whenever `formats`
 contains `json`: 1 + 3 = 4 on a cache hit, and 4 / 6 / 8 when the strategy is `X1` /
@@ -28,6 +29,29 @@ contains `json`: 1 + 3 = 4 on a cache hit, and 4 / 6 / 8 when the strategy is `X
 that produced nothing (`outputs.json: null` with a `data.warning`) costs exactly as
 much as a successful one. A cache hit does not avoid the surcharge: the same page
 costs 4 credits whether it came from a snapshot or from a fresh fetch at `X1`.
+
+## Templates (`flowda_template`)
+
+There is no flat template price. Each template carries its own prices in the
+catalogue — `credits` for a success, `not_found_credits` when the target does not exist
+and, on templates with per-item details, `item_credits` — and `flowda_templates_get` is
+the place to read them before every run. Prices differ per template and can change;
+never quote one from memory. The result's `credits_used` is the charge.
+
+- **Per-item details** (`amazon_search` with `extract_details: true`): `credits` for
+  the list plus `item_credits` for every item whose details came back
+  (`data.meta.details.succeeded`). Items whose details failed, timed out or were
+  skipped are free, and so are the data source's own retries. The number of items is
+  **not capped**, so the cost has no fixed maximum.
+- **Start threshold**: such a call starts only when the available credits — the
+  balance minus what your own in-flight calls hold — reach a start threshold that
+  flowda derives from its operating configuration. Below it the call is refused with
+  402 / `13003` (the balance itself is short) or 429 / `13000` with `Retry-After`
+  (in-flight calls hold the balance); nothing reaches the data source and nothing is
+  charged. The threshold is not a cap: a call that starts is charged its actual
+  `credits_used`, which can exceed it and take the balance below zero.
+- Calls without `extract_details` only need a positive balance, like extract.
+- A failed run (`data.success: false`), a rejected request (400 / 404) and a 429 cost 0.
 
 ## Free calls
 
@@ -67,6 +91,10 @@ MCP adds no rate limiting of its own: rps, quota and concurrency policy are deci
 - Code `13002` (HTTP 402) means the key's daily credit quota is exhausted; it resets at
   UTC midnight. `details` shows the limit.
 - `flowda_account` reports `daily_credit_quota`; `0` means unlimited.
+- Code `13003` (HTTP 402) means the account's credits are exhausted until the period
+  in `X-Credits-Period-End` ends; `details` says so. A template run with
+  `extract_details` also gets `13003` when the available credits are below its start
+  threshold (see [Templates](#templates-flowda_template)).
 - Code `16004` (402) is different: the *fetch service* has no credits left. Topping up
   is a flowda-side action — retrying cannot help.
 
@@ -107,12 +135,14 @@ there is no idempotency key.
 - **Long calls**: `flowda_extract`'s `timeout_ms` defaults to 30000 here (platform
   default 60000, maximum 120000) because most clients abort at 60s; raise it
   deliberately for slow sites. When the client sends a progress token, the gateway
-  emits progress notifications every 10s.
+  emits progress notifications every 10s. A template run with `extract_details` can take
+  about 110s (`timeout_ms` in `flowda_templates_get`); a client that gives up earlier
+  leaves a run that may still finish and be billed — do not run it again.
 
 ## Cost discipline for an agent
 
-1. **List before you run.** `flowda_templates_list` and `flowda_templates_get` are
-   free; `flowda_template` is 5 credits. Read the schema first.
+1. **List before you run.** `flowda_templates_list` and `flowda_templates_get` are free
+   and carry each template's price. Read the schema and the price first.
 2. **Don't loop over the same URL.** Every extract is billed, even a repeat that hits
    the cache (1 credit). One call, then work with the result.
 3. **Prefer the cache.** Leave `max_age_ms` at its default unless the user needs
@@ -124,8 +154,9 @@ there is no idempotency key.
    `extract_content: true` only when the content of the results is what the user wants.
 6. **Check free dictionaries, not the paid endpoint.** A wrong `country`/`language`
    value is caught by a free lookup, not by a rejected paid call.
-7. **State the cost before every billed call.** A template execution is 5 credits even
-   when the result is empty; a watch job bills per check (an hourly interval means
+7. **State the cost before every billed call.** A template run costs the prices
+   `flowda_templates_get` reports, and `amazon_search` with `extract_details` adds a
+   per-item charge with no cap; a watch job bills per check (an hourly interval means
    roughly 24 checks a day, each around 1 credit), so state both the per-check cost and
    the expected daily spend before creating one. See [watch-lifecycle.md](watch-lifecycle.md).
 8. **Never retry a billed call.** A retry is a second charge; report the `request_id`
