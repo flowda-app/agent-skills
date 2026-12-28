@@ -66,7 +66,9 @@ CREDITS_BY_OPERATION = {op: credits for op, _, _, credits, _ in OPERATIONS}
 GROUP_BY_OPERATION = {op: group for op, _, _, _, group in OPERATIONS}
 
 # operation_id -> why the operation is in the snapshot but not a tool. The
-# generator renders nothing for these and the skills must not mention them.
+# generator renders nothing for these, and validate_skills.py fails when skills/,
+# docs/, evals/, README.md or llms.txt mention their routes outside an
+# allow-unexposed-routes block (kept for a deliberate mention such as a migration note).
 UNEXPOSED_OPERATIONS: dict[str, str] = {
     "getCreditBalance": "not exposed by the MCP gateway: no credit-balance tool has been designed",
     "replay": "not exposed by the MCP gateway: a replay reports the original call's success and "
@@ -94,6 +96,21 @@ BODY_ARGUMENT: dict[str, str] = {
 BODY_SCHEMA_FROM: dict[str, str] = {
     "executeScript": "flowda_templates_get",
 }
+
+# operation_id -> keys its free-form body must not contain, because the body has
+# no fixed fields the validator could check otherwise: the tool's own arguments
+# and the HTTP path parameter (the id belongs outside the body, and the old
+# template route nested {"template", "params"}), and ``type``, which the
+# /v1/scripts routes reject.
+FORBIDDEN_BODY_KEYS: dict[str, frozenset[str]] = {
+    "executeScript": frozenset({"type", "template", "template_id", "script_id", "params"}),
+}
+
+# Template ids of the catalogue behind the old template routes. The /v1/scripts
+# catalogue has none of them, so the flowda_template example must not use one.
+RETIRED_TEMPLATE_IDS: frozenset[str] = frozenset(
+    {"amazon_product", "amazon_bestsellers", "walmart_search", "walmart_category"}
+)
 
 
 def argument_name(operation_id: str, parameter: str) -> str:

@@ -11,7 +11,10 @@ Checks, in order:
    snapshot operation is either a tool or listed in ``UNEXPOSED_OPERATIONS`` —
    and (when a ``flowda-mcp-service`` checkout is next to this repository) agree
    with its ``internal/contract/operations.go``;
-7. plugin manifests and eval case files are present and well formed.
+7. no file in ``skills/``, ``docs/``, ``evals/``, ``README.md`` or ``llms.txt``
+   mentions the route of an operation in ``UNEXPOSED_OPERATIONS``, except inside an
+   ``allow-unexposed-routes`` block;
+8. plugin manifests and eval case files are present and well formed.
 
 Run it before every release:
 
@@ -55,6 +58,21 @@ EXPECTED_EXAMPLE_TOOLS = {
     "flowda_watch_create",
 }
 MAX_DESCRIPTION = 1024
+
+# Where a route of an UNEXPOSED_OPERATIONS operation must not appear. scripts/ and
+# spec/ are not scanned: they hold the snapshot and the exclusion list itself.
+ROUTE_SCAN_TARGETS = ("skills", "docs", "evals", "README.md", "llms.txt")
+ROUTE_SCAN_SKIP = ("evals/results/",)  # local eval output, git-ignored
+# A deliberate mention (a migration note, an eval's counter-example) goes between
+# two marker lines: <!-- allow-unexposed-routes:start --> ... <!-- allow-unexposed-routes:end -->
+# in Markdown, or "# allow-unexposed-routes:start" ... ":end" comment lines in YAML.
+ALLOW_ROUTES_RE = re.compile(r"^\s*(?:<!--|#)\s*allow-unexposed-routes:(start|end)\s*(?:-->)?\s*$")
+# A route prefix ends where the path segment ends: /v1/template does not match /v1/templates.
+ROUTE_END = r"(?![A-Za-z0-9_-])"
+
+# check_body_argument_example: the arguments were rejected, so there is no body to check.
+# (``None`` cannot mark this: an explicit ``"params": null`` must still be checked.)
+NO_BODY = object()
 
 errors: list[str] = []
 notes: list[str] = []
@@ -291,12 +309,15 @@ def check_body_argument_example(spec: dict, op_id: str, operation: dict, argumen
     Such a tool's arguments are the path parameters (under their MCP names from
     ``tool_map.ARGUMENT_NAMES``) plus ``argument`` (the body), for example
     ``{"template": ..., "params": {...}}``. The path parameters are checked here,
-    including their pattern; the body is returned so the caller can check it
-    against the request-body schema.
+    including their pattern and, for a template, that the id is not one of
+    ``tool_map.RETIRED_TEMPLATE_IDS``; so are the keys the body must not contain
+    (``tool_map.FORBIDDEN_BODY_KEYS``). The body is returned — ``null`` included —
+    so the caller can check it against the request-body schema; ``NO_BODY`` means
+    there is nothing to check.
     """
     if not isinstance(value, dict):
         fail(f"{path}: expected an object, got {type(value).__name__}")
-        return None
+        return NO_BODY
     parameters = operation["shared_parameters"] + [
         gen_references.deref(spec, parameter) for parameter in (operation["operation"].get("parameters") or [])
     ]
@@ -317,10 +338,36 @@ def check_body_argument_example(spec: dict, op_id: str, operation: dict, argumen
         pattern = schema.get("pattern")
         if pattern and isinstance(value[name], str) and not re.search(pattern, value[name]):
             fail(f"{path}.{name}: {value[name]!r} does not match {pattern}")
+        is_template = tool_map.GROUP_BY_OPERATION.get(op_id) == "template"
+        if is_template and isinstance(value[name], str) and value[name] in tool_map.RETIRED_TEMPLATE_IDS:
+            fail(f"{path}.{name}: {value[name]!r} is a template id of the old catalogue and no longer exists; "
+                 "use a current id from flowda_templates_list")
     if argument not in value:
         fail(f"{path}: missing the {argument!r} argument that carries the request body")
-        return None
-    return value[argument]
+        return NO_BODY
+    body = value[argument]
+    if isinstance(body, dict):
+        for key in sorted(tool_map.FORBIDDEN_BODY_KEYS.get(op_id, ())):
+            if key in body:
+                fail(f"{path}.{argument}.{key}: not allowed inside {argument!r} — keep the id outside it, "
+                     "do not nest the old {template, params} body, and never send 'type'")
+    return body
+
+
+def check_request_example(spec: dict, operations: dict[str, dict], tool: str, value, where: str) -> None:
+    """Check one parsed request example of a known ``tool`` against the spec."""
+    op_id = tool_map.OPERATION_BY_TOOL[tool]
+    operation = operations.get(op_id)
+    schema = body_schema(spec, operation) if operation else None
+    if schema is None:
+        fail(f"{where}: {tool} has no JSON request body in the spec, so it must not carry a JSON example")
+        return
+    argument = tool_map.BODY_ARGUMENT.get(op_id)
+    if argument:
+        value = check_body_argument_example(spec, op_id, operation, argument, value, f"{where}: {tool}")
+        if value is NO_BODY:
+            return
+    validate_example_value(spec, schema, value, f"{where}: {tool}")
 
 
 def check_request_examples() -> None:
@@ -346,18 +393,7 @@ def check_request_examples() -> None:
             except json.JSONDecodeError as exc:
                 fail(f"{where}: request example for {tool} is not valid JSON ({exc})")
                 continue
-            op_id = tool_map.OPERATION_BY_TOOL[tool]
-            operation = operations.get(op_id)
-            schema = body_schema(spec, operation) if operation else None
-            if schema is None:
-                fail(f"{where}: {tool} has no JSON request body in the spec, so it must not carry a JSON example")
-                continue
-            argument = tool_map.BODY_ARGUMENT.get(op_id)
-            if argument:
-                value = check_body_argument_example(spec, op_id, operation, argument, value, f"{where}: {tool}")
-                if value is None:
-                    continue
-            validate_example_value(spec, schema, value, f"{where}: {tool}")
+            check_request_example(spec, operations, tool, value, where)
 
     for tool in sorted(EXPECTED_EXAMPLE_TOOLS - set(seen)):
         fail(f"missing a request example for {tool} (mark one with <!-- request-example: {tool} -->)")
@@ -434,6 +470,100 @@ def check_contract() -> None:
         if match and re.search(r'Tool:\s*"', match.group(1)):
             fail(f"flowda-mcp-service exposes operation {op!r} as a tool, but scripts/tool_map.py lists it "
                  "in UNEXPOSED_OPERATIONS")
+
+
+def unexposed_route_patterns(operations: dict[str, dict]) -> list[tuple[re.Pattern[str], str]]:
+    """Return ``(pattern, "METHOD path")`` for the routes of the operations that are not tools.
+
+    A pattern is the route's static prefix — the path up to its first
+    ``{parameter}`` — so it also catches the route written with a concrete id or
+    without the parameter. When that prefix also starts the route of a tool, only
+    the method plus the whole route tells them apart, and the pattern is that instead.
+    """
+    tool_paths = [operations[op]["path"] for op in tool_map.TOOL_BY_OPERATION if op in operations]
+    labels: dict[str, list[str]] = {}
+    for op in sorted(tool_map.UNEXPOSED_OPERATIONS):
+        if op not in operations:
+            continue  # check_contract reports the stale entry
+        method, path = operations[op]["method"], operations[op]["path"]
+        regex = re.escape(path.split("/{", 1)[0]) + ROUTE_END
+        if any(re.match(regex, tool_path) for tool_path in tool_paths):
+            # A {parameter} segment matches one whole segment, written as {name} or as a
+            # concrete id; the lookahead-plus-backreference keeps it from backtracking
+            # into a shorter match that would end inside the segment.
+            segments = [
+                rf"(?=(?P<s{index}>[^/\s`'\"()]+))(?P=s{index})" if part.startswith("{") else re.escape(part)
+                for index, part in enumerate(path.split("/"))
+            ]
+            regex = rf"\b{method}\s+" + "/".join(segments) + r"(?![A-Za-z0-9_/-])"
+        labels.setdefault(regex, []).append(f"{method} {path}")
+    return [(re.compile(regex), " / ".join(names)) for regex, names in labels.items()]
+
+
+def scan_unexposed_routes(text: str, where: str, patterns: list[tuple[re.Pattern[str], str]]) -> None:
+    """Fail on every route of an unexposed operation in ``text`` outside an allow block."""
+    blocks: list[tuple[int, int, int]] = []  # (start offset, end offset, line of the start marker)
+    opened: tuple[int, int] | None = None
+    offset = 0
+    for number, line in enumerate(text.split("\n"), 1):
+        marker = ALLOW_ROUTES_RE.match(line)
+        if marker and marker.group(1) == "start":
+            if opened:
+                fail(f"{where}:{number}: allow-unexposed-routes:start inside the block opened on line {opened[1]}")
+            else:
+                opened = (offset, number)
+        elif marker:
+            if opened:
+                blocks.append((opened[0], offset, opened[1]))
+                opened = None
+            else:
+                fail(f"{where}:{number}: allow-unexposed-routes:end without a start")
+        offset += len(line) + 1
+    if opened:
+        fail(f"{where}:{opened[1]}: allow-unexposed-routes:start is never closed")
+
+    used: set[tuple[int, int, int]] = set()
+    for pattern, label in patterns:
+        for match in pattern.finditer(text):
+            block = next((b for b in blocks if b[0] <= match.start() < b[1]), None)
+            if block:
+                used.add(block)
+                continue
+            line = text.count("\n", 0, match.start()) + 1
+            fail(f"{where}:{line}: mentions {match.group(0)!r}, the route of {label}, which is listed in "
+                 "UNEXPOSED_OPERATIONS (scripts/tool_map.py) and is not a tool; remove it, or wrap a "
+                 "deliberate mention such as a migration note in allow-unexposed-routes markers")
+    for block in blocks:
+        if block not in used:
+            fail(f"{where}:{block[2]}: the allow-unexposed-routes block mentions no unexposed route; "
+                 "remove its markers")
+
+
+def route_scan_files() -> list[Path]:
+    files: list[Path] = []
+    for name in ROUTE_SCAN_TARGETS:
+        target = REPO / name
+        if target.is_file():
+            files.append(target)
+        elif target.is_dir():
+            files.extend(path for path in sorted(target.rglob("*")) if path.is_file())
+    return [
+        path
+        for path in files
+        if not path.relative_to(REPO).as_posix().startswith(ROUTE_SCAN_SKIP)
+    ]
+
+
+def check_unexposed_routes() -> None:
+    """Keep the routes the pack deliberately does not offer out of its prose."""
+    spec, _digest = gen_references.load_snapshot()
+    patterns = unexposed_route_patterns(gen_references.collect_operations(spec))
+    for path in route_scan_files():
+        try:
+            text = read_text(path)
+        except UnicodeDecodeError:
+            continue  # not a text file
+        scan_unexposed_routes(text, path.relative_to(REPO).as_posix(), patterns)
 
 
 def check_manifests() -> None:
@@ -569,6 +699,7 @@ def main() -> int:
     check_links(skills)
     check_generated(SKILLS / "flowda" / "references" / "params")
     check_contract()
+    check_unexposed_routes()
     check_manifests()
     check_agent_docs()
     check_evals()

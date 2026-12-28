@@ -32,6 +32,7 @@ scripts/tool_map.py                     the only hand-maintained contract table
 scripts/sync_contract.py                re-fetch the snapshot
 scripts/gen_references.py               regenerate skills/flowda/references/params/
 scripts/validate_skills.py              lint + drift gates, run before every release
+scripts/test_validate_skills.py         regression cases for the validator's own checks
 docs/                                   install, agent onboarding and this file
 evals/                                  runnable behaviour evals
 llms.txt                                agent-facing index of the repository
@@ -80,8 +81,13 @@ a relative path — the installer copies one directory at a time.
   `flowda_search`, `flowda_map`, `flowda_template` and `flowda_watch_create`.
   `flowda_template` carries its request body in one argument next to its path
   parameter — `{"template": ..., "params": {...}}`, see `ARGUMENT_NAMES` and
-  `BODY_ARGUMENT` in `scripts/tool_map.py` — and the validator checks the template id
-  (including its pattern) and the body separately.
+  `BODY_ARGUMENT` in `scripts/tool_map.py`. For it the validator checks the template
+  id against its pattern and rejects an id of the old catalogue
+  (`RETIRED_TEMPLATE_IDS`); it requires `params` to be an object — `null` is rejected
+  too — that holds neither `type` nor the template id nor a nested
+  `{template, params}` body (`FORBIDDEN_BODY_KEYS`). The keys inside `params` are not
+  checked otherwise: the body has no fixed fields in the spec, and each template's
+  `params_schema` is only known from `flowda_templates_get` at run time.
   Examples are the only hand-written JSON in the pack, which is why they are gated;
   do not add one for a tool whose operation has no JSON request body.
 - **Do not promise behaviour the API does not have**: there is no crawl endpoint, no
@@ -142,6 +148,7 @@ python scripts/sync_contract.py            # fetch the live spec into spec/opena
 python scripts/sync_contract.py --check    # fail if the live spec moved
 python scripts/gen_references.py           # rewrite skills/flowda/references/params/
 python scripts/validate_skills.py          # lint, drift gates, generated-file freshness
+python scripts/test_validate_skills.py     # regression cases for the validator's own checks
 claude plugin validate . --strict          # Claude Code's own plugin/skills validation
 ```
 
@@ -154,14 +161,25 @@ claude plugin validate . --strict          # Claude Code's own plugin/skills val
 - a marked `<!-- request-example: tool -->` block is missing, duplicated, invalid
   JSON, or no longer fits the tool's request schema (unknown field, missing required
   field, bad enum, out-of-range number, or for `flowda_template` a missing or
-  malformed `template` or `params`);
+  malformed `template`, an old-catalogue template id, a missing, `null` or non-object
+  `params`, or `params` holding `type`, the id or a nested `{template, params}`);
 - a relative link points at a file that is missing;
 - `skills/flowda/references/params/` no longer matches what the generator produces;
 - `scripts/tool_map.py` and the snapshot disagree about the operation set — every
   snapshot operation must be a tool or be listed, with a reason, in
   `UNEXPOSED_OPERATIONS` — or (when a `flowda-mcp-service` checkout is next to this
   repository) about the MCP tool names, budgets and credit estimates, or MCP exposes
-  an operation this pack lists as unexposed.
+  an operation this pack lists as unexposed;
+- a file under `skills/`, `docs/` or `evals/`, or `README.md` or `llms.txt`, mentions
+  the route of an operation in `UNEXPOSED_OPERATIONS`. The validator takes each such
+  route from the snapshot and matches its static prefix (the path up to the first
+  `{parameter}`; method plus the whole route when that prefix also starts a tool's
+  route). A deliberate mention — a migration note, an eval's counter-example — goes
+  between an `allow-unexposed-routes:start` and an `allow-unexposed-routes:end`
+  marker, each alone on its line: an HTML comment in Markdown (on its own line,
+  outside a table), a `#` comment line in YAML (outside any block scalar, for example
+  around the whole grader entry). A block that mentions no such route fails too, so
+  the allowances do not outlive their reason.
 
 ## 7. When the API changes
 
