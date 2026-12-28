@@ -110,6 +110,7 @@ returns 403 with code `12015` and `data.required_scope` naming the missing scope
 | `flowda-search` | Search the web (billed per result), optionally extracting each result inline. |
 | `flowda-map` | List the URLs of a site, with sitemap, domain-filter and limit controls. |
 | `flowda-template` | Run a published Amazon / Walmart US template — product details, search (optionally with every item's details), reviews, seller feedback, Walmart product: list, get (input schema and price), run. |
+| `flowda-watch` | Monitor a page on a schedule, receive webhook callbacks or poll, read diffs and check history. |
 
 **Templates moved to the `/v1/scripts` endpoints.** The three template tools keep
 their names and their `{template, params}` shape but now call `GET /v1/scripts`,
@@ -119,7 +120,6 @@ has its own price (read it with `flowda_templates_get`). The template ids change
 gone; the current ids are `amazon_product_detail`, `amazon_search`, `amazon_reviews`,
 `amazon_seller_feedback` and `walmart_product`, and `amazon_search` and
 `walmart_product` now take a page `url`.
-| `flowda-watch` | Monitor a page on a schedule, receive webhook callbacks or poll, read diffs and check history. |
 
 ## Evals
 

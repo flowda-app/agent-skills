@@ -162,9 +162,9 @@ threshold is not a cap — a run that starts can cost more.
 - A timeout or a dropped connection: the run may have finished and been billed. Do not
   run it again — report the `request_id` and send the user to the console Logs.
 
-A finished result can be fetched again for free over HTTP with
-`GET /v1/replay/{request_id}` and the `upstream_request_id`; there is no MCP tool for
-it. Never re-run a template to see a result again.
+Never re-run a template just to see a result again — a second run is a new billed call.
+When the user needs the original result, send them to the console Logs with its
+`request_id`.
 
 ## Long and large results
 
