@@ -451,6 +451,12 @@ def check_contract() -> None:
     for op, reason in sorted(tool_map.UNEXPOSED_OPERATIONS.items()):
         if not reason.strip():
             fail(f"UNEXPOSED_OPERATIONS[{op!r}] needs a reason")
+    snapshot_paths = {spec_op["path"] for spec_op in gen_references.collect_operations(spec).values()}
+    for route, reason in sorted(tool_map.RETIRED_ROUTES.items()):
+        if not reason.strip():
+            fail(f"RETIRED_ROUTES[{route!r}] needs a reason")
+        if any(re.match(re.escape(route) + ROUTE_END, path) for path in snapshot_paths):
+            fail(f"RETIRED_ROUTES lists {route!r}, which is in the snapshot again; remove it")
     if len(tool_map.OPERATION_BY_TOOL) != len(tool_map.OPERATIONS):
         fail("scripts/tool_map.py has duplicate tool names")
 
@@ -509,6 +515,8 @@ def unexposed_route_patterns(operations: dict[str, dict]) -> list[tuple[re.Patte
             ]
             regex = rf"\b{method}\s+" + "/".join(segments) + r"(?![A-Za-z0-9_/-])"
         labels.setdefault(regex, []).append(f"{method} {path}")
+    for route in sorted(tool_map.RETIRED_ROUTES):
+        labels.setdefault(re.escape(route) + ROUTE_END, []).append(f"the retired {route}")
     return [(re.compile(regex), " / ".join(names)) for regex, names in labels.items()]
 
 
@@ -600,8 +608,8 @@ def scan_unexposed_routes(text: str, where: str, patterns: list[tuple[re.Pattern
                 continue
             line = text.count("\n", 0, match.start()) + 1
             fail(f"{where}:{line}: mentions {match.group(0)!r}, the route of {label}, which is listed in "
-                 "UNEXPOSED_OPERATIONS (scripts/tool_map.py) and is not a tool; remove it, or wrap a "
-                 "deliberate mention such as a migration note in allow-unexposed-routes markers")
+                 "UNEXPOSED_OPERATIONS or RETIRED_ROUTES (scripts/tool_map.py) and is not a tool; remove it, "
+                 "or wrap a deliberate mention such as a migration note in allow-unexposed-routes markers")
     for block in blocks:
         if block not in used:
             fail(f"{where}:{block[2]}: the allow-unexposed-routes block mentions no unexposed route; "

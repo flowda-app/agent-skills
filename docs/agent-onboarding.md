@@ -107,6 +107,8 @@ it costs one credit, so run it only when the user wants a fetch.
 | 402, code `13002` | daily credit quota exhausted (resets at UTC midnight) | wait, or ask the user for a higher quota |
 | 503, code `16010` | flowda's request gate is briefly unavailable (risk gate or account-state check on any call; for a template run with `extract_details`, also its start-threshold credit check) — not a low balance, not a bad input; nothing ran or was charged | retry the same call after `Retry-After` when present (the threshold check sends it), otherwise after a few seconds, backing off if it repeats |
 | 404, code `11004` on every call | the operator switched the developer surface off | report it; nothing in the client can fix it |
+| 400, code `16002` on `flowda_template` naming `url` or `region` | the template inputs are IDs and keywords now (`asin`, `seller_id`, `query`, `product_id` / `zipcode`, `timeout_ms`); `url` and `region` are unknown keys; nothing ran | re-read `params_schema` with `flowda_templates_get` and send the ID from the link instead |
+| 502, code `16000` on `flowda_template` | the data source failed, or the run reached its `timeout_ms` (with `extract_details`, lookups still pending); not charged | report it; a new run is a new billed call, so state the cost again — a larger `timeout_ms` (up to 120000) or no `extract_details` makes it likelier to finish |
 | tools appear but a call fails with 5xx | upstream/platform failure | report the platform code and `request_id` |
 
 ## 6. Rules you must keep while using the tools

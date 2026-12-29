@@ -82,11 +82,11 @@ def scope_of(op: dict) -> str:
     tag = tags[0] if tags else ""
     if tag == "account":
         return "any valid API key"
-    # The /v1/scripts routes behind the template tools need the same scope as
+    # The /v1/scrapers routes behind the template tools need the same scope as
     # POST /v1/extract.
     return {
         "extract": "extract",
-        "scripts": "extract",
+        "scrapers": "extract",
         "search": "search",
         "map": "map",
         "watch": "watch",

@@ -7,7 +7,7 @@
 | `flowda_account`, `flowda_regions`, `flowda_search_countries`, `flowda_search_languages` | 0 |
 | `flowda_templates_list`, `flowda_templates_get` | 0, always (metadata; still written to the call log, at 0 credits) |
 | `flowda_extract` | 1 on a cache hit; 1 / 3 / 5 on a miss, by the strategy used (`data.meta.strategy_used`: `X1` / `X2` / `X3`). **+3 when `formats` contains `json`**, so 4 / 6 / 8 |
-| `flowda_template` | the template's own price, read from `flowda_templates_get`: `credits` on success, `not_found_credits` when the target does not exist (`outputs: null`), 0 when the run failed. `amazon_search` with `extract_details: true` adds `item_credits` for every item whose details came back, with no cap. See [Templates](#templates-flowda_template) |
+| `flowda_template` | the template's own price, read from `flowda_templates_get`: `credits` on success, `not_found_credits` when the target does not exist or the result is empty (`outputs: null`), 0 when the run failed (502 / `16000`). `amazon_search` with `extract_details: true` adds `item_credits` for every item whose details came back, with no cap. See [Templates](#templates-flowda_template) |
 | `flowda_search` | per returned result; 0 when nothing is returned. Inline extraction (`extract_content: true`) is billed as well; `data.credits_used` is the total |
 | `flowda_map` | by discovery volume; `data.credits_used` reports the charge and is absent when nothing was billed |
 | watch tools | about 1 credit per call; `flowda_watch_run_check` is a real fetch at 1 / 3 / 5, and 0 when the fetch failed |
@@ -17,8 +17,9 @@ for example `TARGET_NO_CONTENT`) and a rejected or timed-out request carry no
 `credits_used` — and should a failed result still carry one, it is not charged either
 (this holds for every capability). The exception is a JSON extraction that succeeded
 with `outputs.json: null` — that is a success and is billed like any other JSON
-extraction — and likewise a template run whose target does not exist
-(`outputs: null`), billed at the template's `not_found_credits`.
+extraction — and likewise a template run whose target does not exist or whose result
+is empty (`outputs: null`), billed at the template's `not_found_credits`. A failed
+template run is not a 200 at all: it answers 502 / `16000` and costs nothing.
 
 `data.credits_used` in the result is the truth for what this call cost — read it back to
 the user instead of quoting an estimate. For most billed calls the gateway pre-charges
@@ -41,7 +42,7 @@ costs 4 credits whether it came from a snapshot or from a fresh fetch at `X1`.
 
 There is no flat template price. Each template carries its own prices in the
 catalogue — `credits` for a success, `not_found_credits` when the target does not exist
-and, on templates with per-item details, `item_credits` — and `flowda_templates_get` is
+or the result is empty and, on templates with per-item details, `item_credits` — and `flowda_templates_get` is
 the place to read them before every run. Prices differ per template and can change;
 never quote one from memory. The result's `credits_used` is the charge.
 
@@ -49,7 +50,12 @@ never quote one from memory. The result's `credits_used` is the charge.
   the list plus `item_credits` for every item whose details came back
   (`data.meta.details.succeeded`). Items whose details failed, timed out or were
   skipped are free, and so are the data source's own retries. The number of items is
-  **not capped**, so the cost has no fixed maximum.
+  **not capped**, so the cost has no fixed maximum. One `timeout_ms` (1000–120000,
+  default 60000) covers the list and every lookup: a lookup that fails or times out on
+  its own before then only leaves that item's `detail` as `null`, but if lookups are
+  still pending when the run reaches `timeout_ms`, the whole run fails with 502 /
+  `16000` and nothing is charged — say so; a new run is a new billed call, so state
+  the cost again (a larger `timeout_ms` or no `extract_details` makes it likelier to finish).
 - **Start threshold**: such a call starts only when the available credits — the
   balance minus what your own in-flight calls hold — reach a start threshold that
   flowda derives from its operating configuration. Below it the call is refused with
@@ -66,8 +72,9 @@ never quote one from memory. The result's `credits_used` is the charge.
   threshold and its 402 / 429 / 503 refusals do not apply to them. (Any call, with or
   without `extract_details`, can still get 503 / `16010` from flowda's risk gate or
   account-state check, without `Retry-After` — see [errors.md](errors.md).)
-- A failed run (`data.success: false`), a rejected request (400 / 404), a 429 and a
-  503 cost 0.
+- A failed run (502 / `16000`), a rejected request (400 / 404 — including the removed
+  `url` / `region` inputs), a 429 and a 503 cost 0; so would a result with
+  `data.success: false`, even if it showed a `credits_used`.
 
 ## Free calls
 
@@ -97,7 +104,8 @@ repeat (see [errors.md](errors.md)); they are still recorded in the account's ca
 Over the limit is HTTP 429, code `13000`, with `Retry-After`; the tool result carries
 `retry_after`. Back off for that time and reduce concurrency. A fetch-service limit
 arrives as 429 code `16003` instead — reduce concurrency, and remember the fetch may
-have been attempted, so do not retry a billed call blindly.
+have been attempted, so do not retry a billed call blindly. Templates never get
+`16003`: a data source limit on a template run is 502 / `16000`, not charged.
 
 MCP adds no rate limiting of its own: rps, quota and concurrency policy are decided by
 `/v1`, and a 429 is passed through unchanged.
@@ -152,9 +160,10 @@ there is no idempotency key.
 - **Long calls**: `flowda_extract`'s `timeout_ms` defaults to 30000 here (platform
   default 60000, maximum 120000) because most clients abort at 60s; raise it
   deliberately for slow sites. When the client sends a progress token, the gateway
-  emits progress notifications every 10s. A template run with `extract_details` can take
-  about 110s (`timeout_ms` in `flowda_templates_get`); a client that gives up earlier
-  leaves a run that may still finish and be billed — do not run it again.
+  emits progress notifications every 10s. A template run lasts at most its
+  `timeout_ms` (default 60000, the value `flowda_templates_get` reports; a run may send
+  its own, up to 120000); a client that gives up earlier leaves a run that may still
+  finish and be billed — do not run it again.
 
 ## Cost discipline for an agent
 

@@ -16,8 +16,9 @@ and are listed, each with its reason, in `UNEXPOSED_OPERATIONS` in
 `scripts/tool_map.py` (the same list the MCP gateway keeps as `unexposedOperations`).
 The generator renders nothing for them, and the validator fails when a snapshot
 operation is neither a tool nor listed there, and when the skills, `docs/`, `evals/`,
-`README.md` or `llms.txt` mention the route of a listed operation outside an
-`allow-unexposed-routes` block (see `docs/authoring.md`, section 6).
+`README.md` or `llms.txt` mention the route of a listed operation — or a route in
+`RETIRED_ROUTES`, one that left the document — outside an `allow-unexposed-routes`
+block (see `docs/authoring.md`, section 6).
 
 `SOURCE.json` records where the copy came from, when it was fetched, and its
 SHA-256; every generated reference file embeds the first 16 hex characters of that

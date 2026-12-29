@@ -112,22 +112,34 @@ returns 403 with code `12015` and `data.required_scope` naming the missing scope
 | `flowda-template` | Run a published Amazon / Walmart US template — product details, search (optionally with every item's details), reviews, seller feedback, Walmart product: list, get (input schema and price), run. |
 | `flowda-watch` | Monitor a page on a schedule, receive webhook callbacks or poll, read diffs and check history. |
 
-**Templates moved to the `/v1/scripts` endpoints.** The three template tools keep
-their names and their `{template, params}` shape but now call `GET /v1/scripts`,
-`GET /v1/scripts/{script_id}` and `POST /v1/scripts/{script_id}`, and each template
-has its own price (read it with `flowda_templates_get`). The template ids changed:
-`amazon_product`, `amazon_bestsellers`, `walmart_search` and `walmart_category` are
-gone; the current ids are `amazon_product_detail`, `amazon_search`, `amazon_reviews`,
-`amazon_seller_feedback` and `walmart_product`, and `amazon_search` and
-`walmart_product` now take a page `url`. Listing and describing templates is free;
-a run is charged its `credits_used`, and a failed run (`data.success: false`) costs
-nothing. A run of `amazon_search` with `extract_details` returns the product cards
-as an array, bills each retrieved detail, and only starts once the available
-credits reach a start threshold set by flowda: otherwise it is refused, uncharged,
-with 402 / `13003`, 429 / `13000`, or 503 / `16010` with `Retry-After` when that
-check is briefly unavailable. Any call can also get 503 / `16010` from flowda's request
-gate (risk or account-state check, without `Retry-After`): nothing ran, retry after a
-short backoff.
+**Templates run on the `/v1/scrapers` endpoints.** The three template tools keep
+their names and their `{template, params}` shape but now call `GET /v1/scrapers`,
+`GET /v1/scrapers/{scraper_id}` and `POST /v1/scrapers/{scraper_id}`. The tool
+arguments `template` and `template_id` carry what the API calls `scraper_id`: the
+catalogue is `data.scrapers[]`, and a run reports `meta.scraper_id`. Each template
+has its own price (read it with `flowda_templates_get`). The current ids are
+`amazon_product_detail`, `amazon_search`, `amazon_reviews`, `amazon_seller_feedback`
+and `walmart_product`; the older `amazon_product`, `amazon_bestsellers`,
+`walmart_search` and `walmart_category` are gone. Inputs are IDs and keywords, never
+links: `asin` (product detail, reviews), `seller_id` (seller feedback), `query`
+(search, 1–200 code points, spaces kept as sent), `product_id` with an optional
+`zipcode` (Walmart), and on all five an optional `timeout_ms` (1000–120000, default
+60000) for the whole run; the old `url` and `region` inputs are rejected with 400 /
+`16002`. Results carry only each template's documented fields. Listing and
+describing templates is free; a run is charged its `credits_used`, and a failed run
+(502 / `16000`, also when the run reaches `timeout_ms`) costs nothing. A run of
+`amazon_search` with `extract_details` returns the product cards as an array, bills
+each retrieved detail (a lookup that failed on its own leaves that card's `detail`
+`null`), and only starts once the available credits reach a start threshold set by
+flowda: otherwise it is refused, uncharged, with 402 / `13003`, 429 / `13000`, or
+503 / `16010` with `Retry-After` when that check is briefly unavailable. Any call can also
+get 503 / `16010` from flowda's request gate (risk or account-state check, without
+`Retry-After`): nothing ran, retry after a short backoff.
+
+<!-- allow-unexposed-routes:start -->
+Migrating raw HTTP calls: the earlier `/v1/scripts` and `/v1/scripts/{script_id}`
+paths answer 404 and have no alias; use `/v1/scrapers` and `scraper_id` instead.
+<!-- allow-unexposed-routes:end -->
 
 ## Evals
 

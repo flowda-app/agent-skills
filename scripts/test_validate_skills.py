@@ -45,7 +45,7 @@ class TemplateExampleTest(unittest.TestCase):
         self.assertEqual(self.check({"template": CURRENT_ID, "params": {"asin": "B0CQP17FZW"}}), [])
 
     def test_spec_named_examples_pass(self):
-        examples = OPERATIONS["executeScript"]["operation"]["requestBody"]["content"]["application/json"]["examples"]
+        examples = OPERATIONS["executeScraper"]["operation"]["requestBody"]["content"]["application/json"]["examples"]
         self.assertTrue(examples)
         for name, example in examples.items():
             template_id = example["summary"].split(" ", 1)[0]
@@ -90,6 +90,13 @@ class TemplateExampleTest(unittest.TestCase):
         self.assertRejected({"template": CURRENT_ID, "params": {"script_id": CURRENT_ID}}, "params.script_id")
         self.assertRejected({"template": CURRENT_ID, "params": {"template_id": CURRENT_ID}}, "params.template_id")
 
+    def test_removed_inputs_are_rejected(self):
+        self.assertRejected({"template": CURRENT_ID, "params": {"url": "https://www.amazon.com/dp/B0CQP17FZW"}},
+                            "params.url: not allowed")
+        self.assertRejected({"template": CURRENT_ID, "params": {"asin": "B0CQP17FZW", "region": "US"}},
+                            "params.region: not allowed")
+        self.assertRejected({"template": CURRENT_ID, "params": {"scraper_id": CURRENT_ID}}, "params.scraper_id")
+
     def test_wrong_argument_names_are_rejected(self):
         found = self.check({"template_id": CURRENT_ID, "params": {"asin": "B0"}})
         self.assertTrue(any("not an argument of this tool" in problem for problem in found), found)
@@ -128,6 +135,21 @@ class UnexposedRouteTest(unittest.TestCase):
                      "the template route", "flowda_templates_get"):
             with self.subTest(text=text):
                 self.assertEqual(self.scan(text + "\n"), [])
+
+    def test_retired_routes_are_caught(self):
+        self.assertIn("/v1/scripts", tool_map.RETIRED_ROUTES)
+        for text in ("GET /v1/scripts", "POST /v1/scripts/{script_id}", "/v1/scripts/amazon_search",
+                     "https://openapi.flowda.ai/v1/scripts?category=ecommerce"):
+            with self.subTest(text=text):
+                found = self.scan(text + "\n")
+                self.assertEqual(len(found), 1, found)
+                self.assertIn("the retired /v1/scripts", found[0])
+        for text in ("GET /v1/scrapers", "POST /v1/scrapers/{scraper_id}", "/v1/scripts_x", "scripts/tool_map.py"):
+            with self.subTest(text=text):
+                self.assertEqual(self.scan(text + "\n"), [])
+        allowed = "<!-- allow-unexposed-routes:start -->\nThe old /v1/scripts paths answer 404.\n" \
+                  "<!-- allow-unexposed-routes:end -->\n"
+        self.assertEqual(self.scan(allowed), [])
 
     def test_line_number_is_reported(self):
         found = self.scan("one\ntwo\nsee /v1/replay/{request_id}\n")
@@ -238,9 +260,9 @@ class UnexposedRouteTest(unittest.TestCase):
         start, end = "<!-- allow-unexposed-routes:start -->\n", "<!-- allow-unexposed-routes:end -->\n"
         cases = {
             "never closed": start + "/v1/template\n",
-            "without a start": "/v1/scripts\n" + end,
+            "without a start": "/v1/scrapers\n" + end,
             "inside the block opened": start + start + "/v1/template\n" + end,
-            "mentions no unexposed route": start + "GET /v1/scripts\n" + end,
+            "mentions no unexposed route": start + "GET /v1/scrapers\n" + end,
         }
         for fragment, text in cases.items():
             with self.subTest(fragment=fragment):

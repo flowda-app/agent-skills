@@ -85,7 +85,8 @@ a relative path — the installer copies one directory at a time.
   id against its pattern and rejects an id of the old catalogue
   (`RETIRED_TEMPLATE_IDS`); it requires `params` to be an object — `null` is rejected
   too — that holds neither `type` nor the template id nor a nested
-  `{template, params}` body (`FORBIDDEN_BODY_KEYS`). The keys inside `params` are not
+  `{template, params}` body nor the removed `url` / `region` inputs
+  (`FORBIDDEN_BODY_KEYS`). The keys inside `params` are not
   checked otherwise: the body has no fixed fields in the spec, and each template's
   `params_schema` is only known from `flowda_templates_get` at run time.
   Examples are the only hand-written JSON in the pack, which is why they are gated;
@@ -162,7 +163,8 @@ claude plugin validate . --strict          # Claude Code's own plugin/skills val
   JSON, or no longer fits the tool's request schema (unknown field, missing required
   field, bad enum, out-of-range number, or for `flowda_template` a missing or
   malformed `template`, an old-catalogue template id, a missing, `null` or non-object
-  `params`, or `params` holding `type`, the id or a nested `{template, params}`);
+  `params`, or `params` holding `type`, the id, a nested `{template, params}` or the
+  removed `url` / `region` inputs);
 - a relative link points at a file that is missing;
 - `skills/flowda/references/params/` no longer matches what the generator produces;
 - `scripts/tool_map.py` and the snapshot disagree about the operation set — every
@@ -171,10 +173,12 @@ claude plugin validate . --strict          # Claude Code's own plugin/skills val
   repository) about the MCP tool names, budgets and credit estimates, or MCP exposes
   an operation this pack lists as unexposed;
 - a file under `skills/`, `docs/` or `evals/`, or `README.md` or `llms.txt`, mentions
-  the route of an operation in `UNEXPOSED_OPERATIONS`. The validator takes each such
-  route from the snapshot and matches its static prefix (the path up to the first
-  `{parameter}`; method plus the whole route when that prefix also starts a tool's
-  route). A deliberate mention — a migration note, an eval's counter-example — goes
+  the route of an operation in `UNEXPOSED_OPERATIONS`, or a route in `RETIRED_ROUTES`
+  (gone from the document — today the old template-run paths that became
+  `/v1/scrapers`; the validator also fails when one is back in the snapshot). The validator takes each
+  unexposed route from the snapshot and matches its static prefix (the path up to the
+  first `{parameter}`; method plus the whole route when that prefix also starts a
+  tool's route); a retired route is matched as a prefix. A deliberate mention — a migration note, an eval's counter-example — goes
   between an `allow-unexposed-routes:start` and an `allow-unexposed-routes:end`
   marker, each a whole line of its own, in the form the file type takes:
   - in Markdown and every other non-YAML file, a complete HTML comment — the line
@@ -198,7 +202,8 @@ claude plugin validate . --strict          # Claude Code's own plugin/skills val
 2. Update `scripts/tool_map.py` if operations were added, removed or renamed; the
    MCP gateway must expose them first, and this table must mirror it. An operation
    that is not a tool goes into `UNEXPOSED_OPERATIONS` with its reason — never cut it
-   out of the snapshot.
+   out of the snapshot. A route that left the document goes into `RETIRED_ROUTES`, so
+   prose that still teaches it is caught.
 3. `python scripts/gen_references.py` — field tables follow automatically.
 4. Adjust prose that quotes the changed limits (credits, budgets, sizes).
 5. `python scripts/validate_skills.py` and `claude plugin validate . --strict`.

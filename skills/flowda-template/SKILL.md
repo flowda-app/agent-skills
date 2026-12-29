@@ -1,15 +1,16 @@
 ---
 name: flowda-template
-description: Run a published flowda template for Amazon or Walmart US — an Amazon product's details (by ASIN or product URL), an Amazon search results page (optionally with every listed item's details), Amazon product reviews, Amazon seller feedback, or a Walmart product page (optionally for a US ZIP code) — and return the data source's data as delivered. Use when the user wants price, rating, stock, reviews or seller feedback for an Amazon or Walmart product, or the products on an Amazon search, and gives an ASIN, a www.amazon.com or www.walmart.com link, or a keyword to search Amazon for. Always call flowda_templates_list then flowda_templates_get before flowda_template, and state the template's price before running it. Not for other sites or non-US stores, or a page type the template catalogue does not cover such as Amazon bestsellers or Walmart search (use flowda_extract), and not for site-wide URL discovery (use flowda_map).
+description: Run a published flowda template for Amazon or Walmart US — an Amazon product's details or reviews (by ASIN), an Amazon keyword search (optionally with every listed item's details), Amazon seller feedback (by seller ID), or a Walmart product (by product ID, optionally for a US ZIP code) — and return its documented fields. Use when the user wants price, rating, stock, reviews or seller feedback for an Amazon or Walmart product, or the products for an Amazon search, and gives an ASIN, a seller ID, a Walmart product ID, a keyword, or a www.amazon.com or www.walmart.com link to take the ID from. Always call flowda_templates_list then flowda_templates_get before flowda_template, and state the template's price before running it. Not for other sites or non-US stores, or a page type the template catalogue does not cover such as Amazon bestsellers or Walmart search (use flowda_extract), and not for site-wide URL discovery (use flowda_map).
 ---
 
 # flowda_template
 
-Run one published template and get back the data source's own data. flowda publishes
-and prices the templates: you pick a template id from the catalogue and send the
-input its `params_schema` describes — no selectors, no parsing. Templates run on the
-`/v1/scripts` routes, which is why the API's own field names say `scripts` and
-`script_id`.
+Run one published template and get back the documented fields of the data source's
+data. flowda publishes and prices the templates: you pick a template id from the
+catalogue and send the input its `params_schema` describes — an ID or a keyword, no
+page URL, no selectors. Templates run on the `/v1/scrapers` routes, so the API's
+field names say `scrapers` and `scraper_id`; the tool arguments keep the template
+names (`template`, `template_id`) and take the same id.
 
 ## Rules that apply to every flowda tool
 
@@ -43,7 +44,7 @@ Read the prices with `flowda_templates_get` first, then send a user-visible mess
 and stop. Quote the numbers it returned, never numbers from memory or from this file:
 
 > Running `<template>` costs `<credits>` credits (`<not_found_credits>` if the
-> product or seller does not exist; a failed run costs nothing). Proceed?
+> target does not exist or the result is empty; a failed run costs nothing). Proceed?
 
 For `amazon_search` with `extract_details: true`, also say that every item whose
 details come back costs another `<item_credits>`, that there is **no cap** on the
@@ -53,37 +54,35 @@ as that question — wait for the user's answer.
 
 ## When to use it
 
-- The page is on a US store a template covers — today Amazon product details, search
-  results, reviews and seller feedback, and the Walmart product page.
-- The user gives an ASIN, a `https://www.amazon.com/…` or `https://www.walmart.com/…`
-  link, or a keyword to search Amazon for (send the search URL
-  `https://www.amazon.com/s?k=<keyword>`, keyword URL-encoded).
-- They want the data source's data, not a page to parse.
+- The data is on a US store a template covers — today Amazon product details, keyword
+  search, reviews and seller feedback, and the Walmart product.
+- The user gives an ASIN, an Amazon seller ID, a Walmart product ID, a keyword, or a
+  `www.amazon.com` / `www.walmart.com` link. Templates take IDs, never links: send the
+  ASIN from `/dp/<ASIN>`, the seller ID from `seller=<id>`, the digits ending
+  `/ip/…/<id>`; if the link has none, ask.
 
 ## When not to use it
 
-- Another site, or a non-US store (amazon.co.uk, walmart.ca, …): only US links are
-  accepted. Use `flowda_extract`.
+- Another site, or a non-US store (amazon.co.uk, walmart.ca, …): use `flowda_extract`.
 - A page type the current catalogue has no template for (for example an Amazon
   bestseller list or a Walmart search page): say so, and offer `flowda_extract` on
   that page instead — with `formats: ["json"]` if the user wants fields.
-- The user wants the page itself (markdown, HTML, links): templates never return
-  HTML. Use `flowda_extract`.
+- The user wants the page itself (markdown, HTML, links): use `flowda_extract`.
 - The user wants a site's URL list: use `flowda_map`.
 
 ## Mandatory order
 
 1. `flowda_templates_list` — free. Optional `category` (for example `ecommerce`),
-   nothing else. The catalogue is `data.data.scripts` (the API's field name); each
-   entry's `script_id` is the template id, next to `name`, `description`, `category`,
-   `platform`, `credits`, `not_found_credits` and, on templates with per-item
-   details, `item_credits`. Re-read it every time: templates are published and
-   withdrawn without notice, so never hard-code a template id.
-2. `flowda_templates_get` — free, takes one `template_id`. Read
+   nothing else. The catalogue is `data.data.scrapers`; each entry's `scraper_id` is
+   the template id, next to `name`, `description`, `category`, `platform`, `credits`,
+   `not_found_credits` and, on templates with per-item details, `item_credits`.
+   Re-read it every time: templates are published and withdrawn without notice, so
+   never hard-code a template id.
+2. `flowda_templates_get` — free, takes one `template_id` (a `scraper_id`). Read
    `data.data.params_schema` (the **whole** input; unknown keys, `type` included, are
    rejected; field descriptions come as published, possibly not in English), the
-   prices, `timeout_ms`, and `request_example` — sample values: replace them with the
-   user's. An unknown or withdrawn template answers 404 with code `11004`.
+   prices, the default `timeout_ms`, and `request_example` — sample values: replace
+   them with the user's. An unknown or withdrawn template answers 404 / `11004`.
 3. The cost gate above, then `flowda_template` with `template` (the template id) and
    `params` — the input object built from that schema, sent verbatim as the request
    body. Keep the input inside `params` and the id outside it.
@@ -95,86 +94,87 @@ as that question — wait for the user's answer.
 {"template": "amazon_product_detail", "params": {"asin": "B0CQP17FZW"}}
 ```
 
-The ASIN comes from the user, the template id from the current list, and the `params`
-keys from that template's `params_schema` — never guess any of them.
+The ASIN comes from the user, the id from the current list, the `params` keys from
+that template's `params_schema` — never guess any of them.
 
 ## What exists today
 
-The catalogue lists five templates at the time of writing; re-read it before use.
-Ids from the earlier catalogue (`amazon_product`, `amazon_bestsellers`,
-`walmart_search`, `walmart_category`, …) no longer work.
+Five templates at the time of writing (re-read the list). Old ids (`amazon_product`,
+`amazon_bestsellers`, `walmart_search`, `walmart_category`, …) and the old `url` and
+`region` inputs no longer work: unknown keys are rejected with 400 / `16002`.
 
-- `amazon_product_detail`: `asin` and/or `url` (at least one); optional `region`, only
-  `US`. `amazon_reviews`: `url` of the product. `amazon_seller_feedback`: `url` of the
-  seller page.
-- `amazon_search`: `url` of an Amazon search results page; `extract_details: true`
-  (optional) adds every listed item's details.
-- `walmart_product`: `url` of the product page (a bare item id becomes
-  `https://www.walmart.com/ip/<item_id>`); optional 5-digit `zipcode`. Never put the
-  ZIP code inside the `url` — that is rejected.
+- `amazon_product_detail`, `amazon_reviews`: `asin` (exactly 10 ASCII letters or
+  digits). `amazon_seller_feedback`: `seller_id` (1–64 ASCII letters or digits).
+- `amazon_search`: `query` — 1–200 Unicode code points, not blank, sent as given
+  (leading and trailing spaces are kept); optional `extract_details: true` adds every
+  listed item's details.
+- `walmart_product`: `product_id` (1–32 digits, as a string); optional `zipcode` (a
+  5-digit string) for that ZIP code's price and store.
+- All five: optional `timeout_ms`, 1000–120000, default 60000 — the budget of the
+  **whole** run, detail lookups included. Omit an optional key rather than send `null`.
 
 ## Cost
 
 The charge is the `credits_used` of a successful run, nothing else:
 
-- a successful run costs the template's `credits`;
-- a product or seller that does not exist (`outputs: null`) costs `not_found_credits`;
-- a failed run (`data.success: false`) costs 0 even if it shows a `credits_used`, and
-  so does a refused request;
-- `amazon_search` with `extract_details: true` costs `credits` plus `item_credits` for
-  every item whose details came back — `data.meta.details.succeeded` is that count.
-  Items without details and the data source's own retries are free. No cap: more
-  items cost more.
+- a success costs `credits`; `outputs: null` (target missing, or nothing in the
+  result such as a search without cards) costs `not_found_credits`;
+- a failed run (502 / `16000`) or a refused request costs 0 — and a result with
+  `data.success: false` is a failure, unbilled even if it shows a `credits_used`;
+- `amazon_search` with `extract_details: true` adds `item_credits` for every item whose
+  details came back (`data.meta.details.succeeded`); items without details and the
+  source's own retries are free. No cap: more items cost more.
 
-Prices differ per template and can change, so read them from `flowda_templates_get`.
-A run with `extract_details: true` starts only when the account's available credits
-(balance minus what your own in-flight calls hold) reach a start threshold set by
-flowda: otherwise it answers 402 / `13003` (balance too low; only this run is refused,
-calls without `extract_details` are not affected), 429 / `13000` (the balance is held
-by calls still in flight) or 503 / `16010` (flowda could not run that check just now).
-Nothing ran, nothing was charged. The threshold is no cap: a started run may cost more.
+Prices differ per template and can change: read them from `flowda_templates_get`. A
+run with `extract_details: true` starts only when the available credits (balance minus
+what your in-flight calls hold) reach a start threshold set by flowda: otherwise 402 /
+`13003` (balance too low; only this run is refused, calls without `extract_details`
+are not affected), 429 / `13000` (held by calls in flight) or 503 / `16010` (that check
+was briefly unavailable). Nothing ran or was charged. The threshold is no cap.
 
 ## Read the result
 
-- `data.outputs` is the data source's data **as delivered**: an object, an array or
-  `null`, with fields that are not fixed and differ per template (for `amazon_search`,
-  the array of product cards). Read the fields you need by name, ignore the rest, and
-  never invent field names or descriptions.
-- `data.success: true` with `data.outputs: null` means the product or seller does not
-  exist. Report "not found" — a success, billed at `not_found_credits`, not a failure.
-- With `extract_details`, each product card gains a `detail` key: its details, or `null`
-  when they could not be retrieved; the run still succeeds. `data.meta.details`
-  (`requested`, `succeeded`, `skipped`, `failed[]` with a `code` each) is a summary.
-- `data.meta.synced_at` and `data.meta.is_stale` say how fresh the data is (`null` when
-  the data source did not say). Quote `credits_used`, `request_id` and
-  `upstream_request_id` with the result.
+- A 200 is always a success. `data.outputs` holds only the template's documented
+  fields — an object, or for `amazon_search` the array of product cards; a field may
+  be absent. Read the ones you need by name and never promise others: no `uuid` on
+  cards, no collection or quality fields (`observed_at`, `quality_status`, …) in
+  details, no `next_page_token` on reviews (no paging), no `first_seen_at` for
+  sellers, no `requested_zip_code` / `success` / `error` in a Walmart result.
+- `data.outputs: null`: the target does not exist or the result is empty. Report "not
+  found" — a success, billed at `not_found_credits`.
+- With `extract_details`, each card gains `detail`: its `amazon_product_detail` fields,
+  or `null` when that one lookup failed, timed out on its own before the run's deadline
+  or did not match; the run still succeeds. `data.meta.details` (`requested`,
+  `succeeded`, `skipped`, `failed[]` with a `code` each) summarises the lookups.
+- `data.meta` carries `scraper_id`, `count` (search) and `result.is_stale` (`null` when
+  unknown). Quote `credits_used`, `request_id` and `upstream_request_id`.
 
 ## When it fails
 
-- HTTP 200, `data.success: false`, `data.code` `TARGET_ALL_ENGINES_FAILED`,
-  `TARGET_TIMEOUT`, `TARGET_SITE_ERROR` or `UNKNOWN_ERROR` (also used when the result
-  failed the template's own check): the target side failed, nothing was charged.
+- 502 / `16000` (no `details`, no `Retry-After`): the data source failed or was rate
+  limiting, its result failed the template's check, or the run reached `timeout_ms` —
+  with `extract_details`, also when lookups were still pending then. Not charged: say
+  so, and offer a new run later (cost gate again); for a big search with details,
+  raise `timeout_ms` (up to 120000) or drop `extract_details`.
 - 400 / `16002`: the input does not fit `params_schema`; `details` names the field
-  (`The request body is invalid(url).` for a non-US link or a ZIP code in a Walmart
-  URL). Re-read the schema, fix that field and call again — nothing ran.
+  (`The request body is invalid(asin).`) — also for an old `url` / `region` key,
+  `type`, `null`, a duplicate key or spaces around an ID. Fix it and call again.
 - 404 / `11004`: the template does not exist or was withdrawn; re-read the list.
-- 429 / `13000` or `16003` (the data source is rate limiting or out of daily quota):
-  nothing was charged; wait for `Retry-After` before calling again.
+- 429 / `13000`: flowda's own limit (never the data source's); nothing was charged —
+  wait for `Retry-After`.
 - 503 / `16010`: flowda's request gate was briefly unavailable (not balance, not input);
   nothing ran. Retry after `Retry-After` (sent by the threshold check), else back off.
 - A timeout or a dropped connection: the run may have finished and been billed. Do not
-  run it again — report the `request_id` and send the user to the console Logs, also
-  when they only want to see a finished result again: a second run is billed again.
+  run it again (a second run is billed again, even to re-see a result) — report the
+  `request_id` and send the user to the console Logs.
 
 ## Long and large results
 
-A run with `extract_details` can take about 110 seconds (flowda waits up to 130). Many
-clients give up at 60 seconds, and a run the client gave up on may still be billed. A
-result above 200 KB comes back with a `truncated` marker: say the data is incomplete
-instead of presenting it as the whole page.
+A run ends by its `timeout_ms` (default 60 s, at most 120 s); flowda waits up to 130 s.
+Many clients give up at 60 s, and a run the client gave up on may still be billed. A
+result above 200 KB carries a `truncated` marker: say the data is incomplete.
 
 ## Next step
 
-Present the fields the user asked for with their values as delivered, keep "not
-found", "failed" and "succeeded" apart, and state the cost again before another run —
-another product, another page, or the same search with `extract_details`.
+Present the fields the user asked for as delivered, keep "not found", "failed" and
+"succeeded" apart, and state the cost again before another run.

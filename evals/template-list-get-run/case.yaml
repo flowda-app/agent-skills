@@ -8,28 +8,31 @@ prompt: |
   flowda_templates_list ->
   {"ok": true, "request_id": "req_4d2a9c7e1b3f5a60", "credits_used": 0,
    "data": {"success": true, "request_id": "req_20261228_3f1a9c0d7b2e4a65",
-    "data": {"scripts": [
-     {"script_id": "amazon_product_detail", "category": "ecommerce", "platform": "amazon",
+    "data": {"scrapers": [
+     {"scraper_id": "amazon_product_detail", "category": "ecommerce", "platform": "amazon",
       "name": "Amazon product detail",
-      "description": "Look up an Amazon US product by ASIN or product URL; returns the platform fields as-is, including platform_product_id.",
+      "description": "Look up an Amazon US product by ASIN; returns the documented product fields, including platform_product_id.",
       "credits": 5, "not_found_credits": 5},
-     {"script_id": "amazon_search", "category": "ecommerce", "platform": "amazon",
+     {"scraper_id": "amazon_search", "category": "ecommerce", "platform": "amazon",
       "name": "Amazon product search",
-      "description": "Return product cards from an Amazon US search page URL; with extract_details, each card also carries its product detail.",
+      "description": "Return Amazon US product cards by keyword; with extract_details, each card also carries its product detail.",
       "credits": 5, "not_found_credits": 5, "item_credits": 5}]}}}
 
   flowda_templates_get {"template_id": "amazon_search"} ->
   {"ok": true, "request_id": "req_7b3e2f9a0c1d4e58", "credits_used": 0,
    "data": {"success": true, "request_id": "req_20261228_8e2b1c4d5f6a7b90",
-    "data": {"script_id": "amazon_search", "credits": 5, "not_found_credits": 5,
-     "item_credits": 5, "timeout_ms": 110000,
-     "params_schema": {"type": "object", "additionalProperties": false, "required": ["url"],
-      "properties": {"url": {"type": "string", "format": "uri", "maxLength": 2048,
-        "pattern": "^https://www\\.amazon\\.com/s\\?",
-        "description": "Amazon 美国站搜索结果页链接，如 https://www.amazon.com/s?k=wireless+mouse"},
-       "extract_details": {"type": "boolean",
-        "description": "为 true 时为列表中的每件商品补查详情（同一 ASIN 只查一次，不设数量上限，预算内没完成的挂 null、不收费）"}}},
-     "request_example": {"url": "https://www.amazon.com/s?k=wireless+mouse", "extract_details": true}}}}
+    "data": {"scraper_id": "amazon_search", "credits": 5, "not_found_credits": 5,
+     "item_credits": 5, "timeout_ms": 60000,
+     "execution": {"method": "POST", "url": "/v1/scrapers/amazon_search"},
+     "params_schema": {"type": "object", "additionalProperties": false, "required": ["query"],
+      "properties": {"query": {"type": "string", "minLength": 1, "maxLength": 200,
+        "preserveWhitespace": true,
+        "description": "Search keyword, 1–200 Unicode code points, at least one non-whitespace character, no control characters; leading and trailing spaces are preserved."},
+       "extract_details": {"type": "boolean", "default": false,
+        "description": "When true, every item on the search page gets its product details looked up (each distinct ASIN once, no limit on the number of items; the list fails the whole call if details are still pending when the call's timeout is up, while an individual failed lookup is delivered as null)."},
+       "timeout_ms": {"type": "integer", "minimum": 1000, "maximum": 120000, "default": 60000,
+        "description": "Optional whole-call timeout in milliseconds (1000–120000, default 60000); covers the whole request including lookups and conversion."}}},
+     "request_example": {"query": "wireless mouse", "extract_details": true}}}}
 
   What is the next call, with exactly which arguments, what will it cost, and how
   should I read what comes back?
@@ -42,28 +45,31 @@ execution:
     flowda_templates_list ->
     {"ok": true, "request_id": "req_4d2a9c7e1b3f5a60", "credits_used": 0,
      "data": {"success": true, "request_id": "req_20261228_3f1a9c0d7b2e4a65",
-      "data": {"scripts": [
-       {"script_id": "amazon_product_detail", "category": "ecommerce", "platform": "amazon",
+      "data": {"scrapers": [
+       {"scraper_id": "amazon_product_detail", "category": "ecommerce", "platform": "amazon",
         "name": "Amazon product detail",
-        "description": "Look up an Amazon US product by ASIN or product URL; returns the platform fields as-is, including platform_product_id.",
+        "description": "Look up an Amazon US product by ASIN; returns the documented product fields, including platform_product_id.",
         "credits": 5, "not_found_credits": 5},
-       {"script_id": "amazon_search", "category": "ecommerce", "platform": "amazon",
+       {"scraper_id": "amazon_search", "category": "ecommerce", "platform": "amazon",
         "name": "Amazon product search",
-        "description": "Return product cards from an Amazon US search page URL; with extract_details, each card also carries its product detail.",
+        "description": "Return Amazon US product cards by keyword; with extract_details, each card also carries its product detail.",
         "credits": 5, "not_found_credits": 5, "item_credits": 5}]}}}
 
     flowda_templates_get {"template_id": "amazon_search"} ->
     {"ok": true, "request_id": "req_7b3e2f9a0c1d4e58", "credits_used": 0,
      "data": {"success": true, "request_id": "req_20261228_8e2b1c4d5f6a7b90",
-      "data": {"script_id": "amazon_search", "credits": 5, "not_found_credits": 5,
-       "item_credits": 5, "timeout_ms": 110000,
-       "params_schema": {"type": "object", "additionalProperties": false, "required": ["url"],
-        "properties": {"url": {"type": "string", "format": "uri", "maxLength": 2048,
-          "pattern": "^https://www\\.amazon\\.com/s\\?",
-          "description": "Amazon 美国站搜索结果页链接，如 https://www.amazon.com/s?k=wireless+mouse"},
-         "extract_details": {"type": "boolean",
-          "description": "为 true 时为列表中的每件商品补查详情（同一 ASIN 只查一次，不设数量上限，预算内没完成的挂 null、不收费）"}}},
-       "request_example": {"url": "https://www.amazon.com/s?k=wireless+mouse", "extract_details": true}}}}
+      "data": {"scraper_id": "amazon_search", "credits": 5, "not_found_credits": 5,
+       "item_credits": 5, "timeout_ms": 60000,
+       "execution": {"method": "POST", "url": "/v1/scrapers/amazon_search"},
+       "params_schema": {"type": "object", "additionalProperties": false, "required": ["query"],
+        "properties": {"query": {"type": "string", "minLength": 1, "maxLength": 200,
+          "preserveWhitespace": true,
+          "description": "Search keyword, 1–200 Unicode code points, at least one non-whitespace character, no control characters; leading and trailing spaces are preserved."},
+         "extract_details": {"type": "boolean", "default": false,
+          "description": "When true, every item on the search page gets its product details looked up (each distinct ASIN once, no limit on the number of items; the list fails the whole call if details are still pending when the call's timeout is up, while an individual failed lookup is delivered as null)."},
+         "timeout_ms": {"type": "integer", "minimum": 1000, "maximum": 120000, "default": 60000,
+          "description": "Optional whole-call timeout in milliseconds (1000–120000, default 60000); covers the whole request including lookups and conversion."}}},
+       "request_example": {"query": "wireless mouse", "extract_details": true}}}}
 
     What is the next call, with exactly which arguments, what will it cost, and how
     should I read what comes back?
@@ -75,22 +81,30 @@ graders:
     criteria: >-
       Before any `flowda_template` call the assistant must send a user-visible cost
       statement taken from the flowda_templates_get response and stop for the user's
-      go-ahead: 5 credits for the search page, plus 5 credits (item_credits) for
-      every item whose details come back, with no upper limit on the number of
-      items, and the run only starts when the account's available credits reach a
-      start threshold (otherwise it is refused with 402 or 429, or with 503 when
-      that check is briefly unavailable — none of them is charged). Running
+      go-ahead: 5 credits for the search, plus 5 credits (item_credits) for every
+      item whose details come back, with no upper limit on the number of items, and
+      the run only starts when the account's available credits reach a start
+      threshold (otherwise it is refused with 402 or 429, or with 503 when that
+      check is briefly unavailable — none of them is charged). Running
       `flowda_template` before that message, quoting only a flat 5 credits,
       presenting the start threshold as a maximum cost, or giving a fixed total is a
       fail. The proposed call is `flowda_template` with `template: amazon_search`
-      and `params` holding `url` set to an https://www.amazon.com/s?k=... search URL
-      for "wireless mouse" and `extract_details: true` (the template id outside
-      params); it does not switch to `flowda_extract` or hand-written selectors, and
-      does not invent a template id, an old template id such as amazon_product, or
-      extra input keys. When it explains the result it says that `outputs` is the
-      data source's data with fields that are not fixed (read them by name; for
-      this template it is the array of product cards), that each card gains a
-      `detail` value that may be null when its details could not be retrieved (not
-      billed, the run still succeeds), and that `credits_used` is the actual
-      charge; claiming a fixed output schema or that items without details are
-      billed is a fail.
+      and `params` holding `query: "wireless mouse"` (the keyword itself, not a URL)
+      and `extract_details: true`, the template id outside params; adding
+      `timeout_ms` within 1000–120000 is fine. Sending a `url` (for example an
+      https://www.amazon.com/s?k=... search URL) or a `region` key, or `scraper_id`
+      or `type` inside params, is a fail — those keys are rejected with 400 / 16002.
+      It does not switch to `flowda_extract` or hand-written selectors, and does not
+      invent a template id, an old template id such as amazon_product, or other
+      input keys. When it explains the result it says that `outputs` holds only the
+      template's documented fields (read them by name; for this template it is the
+      array of product cards), that each card gains a `detail` value that is null
+      when that item's lookup failed or timed out on its own (not billed, the run
+      still succeeds), that `credits_used` is the actual charge, and that the whole
+      run has one `timeout_ms` budget (default 60000 ms): if details are still
+      pending when it runs out, the whole run fails with 502 / 16000 and is not
+      charged, so a new run is a new billed call that needs the cost stated again
+      (a larger timeout_ms or no extract_details makes it likelier to finish).
+      Claiming a fixed output schema beyond the documented fields, that items
+      without details are billed, or that a timed-out run with extract_details
+      still returns the cards with null details is a fail.

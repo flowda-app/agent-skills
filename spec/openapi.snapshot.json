@@ -30,7 +30,7 @@
         }
       },
       "ReplayOperation": {
-        "description": "Which capability produced the original result.",
+        "description": "Which capability produced the original result; `scripts` is the operation name of a scraper result.",
         "schema": {
           "enum": [
             "search",
@@ -59,10 +59,10 @@
           "type": "string"
         }
       },
-      "ScriptID": {
-        "description": "Script identifier, exactly as returned by `GET /v1/scripts`.",
+      "ScraperID": {
+        "description": "Scraper identifier, exactly as returned by `GET /v1/scrapers`.",
         "in": "path",
-        "name": "script_id",
+        "name": "scraper_id",
         "required": true,
         "schema": {
           "maxLength": 64,
@@ -1103,7 +1103,7 @@
       },
       "ReplayData": {
         "additionalProperties": true,
-        "description": "The platform's original response body for the replayed call, projected verbatim\ninto `data` — the same shape `POST /v1/extract`, `POST /v1/template`,\n`POST /v1/search`, `POST /v1/map` or `POST /v1/scripts/{script_id}` returned when\nthe call was made.\n\n`request_id` here is the **original** platform request id (the one you replayed),\nnot the id of this replay call; the envelope's `request_id` is this call's.\nInternal fields (for example `meta.snapshot_id`) are removed, exactly as on the\noriginal response; a script result is returned as delivered, `outputs` included.\n",
+        "description": "The platform's original response body for the replayed call, projected verbatim\ninto `data` — the same shape `POST /v1/extract`, `POST /v1/template`,\n`POST /v1/search`, `POST /v1/map` or `POST /v1/scrapers/{scraper_id}` returned when\nthe call was made.\n\n`request_id` here is the **original** platform request id (the one you replayed),\nnot the id of this replay call; the envelope's `request_id` is this call's.\nInternal fields (for example `meta.snapshot_id`) are removed, exactly as on the\noriginal response; a scraper result is returned as delivered, `outputs` included,\nexcept that `meta.script_id` is renamed to `meta.scraper_id` to match the live\nscraper response.\n",
         "properties": {
           "code": {
             "description": "Platform error code of the original call; present only when `success` is `false`.",
@@ -1148,15 +1148,15 @@
         ],
         "type": "object"
       },
-      "ScriptCatalogData": {
-        "description": "The fetch service's script catalogue body, nested as `data.data`.",
+      "ScraperCatalogData": {
+        "description": "The fetch service's scraper catalogue body, nested as `data.data`.",
         "properties": {
           "data": {
             "properties": {
-              "scripts": {
-                "description": "Published scripts, ordered by category, catalogue order and `script_id`.",
+              "scrapers": {
+                "description": "Published scrapers, ordered by category, catalogue order and `scraper_id`.",
                 "items": {
-                  "$ref": "#/components/schemas/ScriptSummary"
+                  "$ref": "#/components/schemas/ScraperSummary"
                 },
                 "type": "array"
               }
@@ -1172,17 +1172,18 @@
         },
         "type": "object"
       },
-      "ScriptData": {
+      "ScraperData": {
+        "description": "A scraper result. HTTP 200 only carries successes: a success with content, or a\nsuccess without content (`outputs: null`). Failures use an error status.\n",
         "properties": {
           "credits_used": {
-            "description": "What this call cost: the script's `credits` (or `not_found_credits` when\n`outputs` is `null`), plus `item_credits` for every item whose details were retrieved.\n",
+            "description": "What this call cost: the scraper's `credits` (or `not_found_credits` when\n`outputs` is `null`), plus `item_credits` for every item whose details were retrieved.\n",
             "type": "number"
           },
           "meta": {
-            "$ref": "#/components/schemas/ScriptMeta"
+            "$ref": "#/components/schemas/ScraperMeta"
           },
           "outputs": {
-            "description": "The data source's data as delivered — its fields are not fixed; read the fields you\nneed by name and ignore the rest. `null` when the target does not exist. With\nper-item details enabled every list item gains a `detail` key (the item's details,\nor `null`); the rest of the list is unchanged.\n",
+            "description": "The data source's data filtered to the documented field list of this scraper;\nthe fields are listed under `POST /v1/scrapers/{scraper_id}`. `null` when the\ntarget does not exist or the result has no content (for example a search page\nwithout cards). With per-item details enabled every list item gains a `detail`\nkey (the item's details, or `null`); the rest of the list is unchanged.\n",
             "nullable": true
           },
           "request_id": {
@@ -1197,12 +1198,16 @@
           }
         },
         "required": [
-          "success"
+          "success",
+          "request_id",
+          "credits_used",
+          "outputs",
+          "meta"
         ],
         "type": "object"
       },
-      "ScriptDetailData": {
-        "description": "The fetch service's script-description body, nested as `data.data`.",
+      "ScraperDetailData": {
+        "description": "The fetch service's scraper-description body, nested as `data.data`.",
         "properties": {
           "data": {
             "properties": {
@@ -1217,7 +1222,7 @@
                 "type": "string"
               },
               "execution": {
-                "description": "How to invoke this script.",
+                "description": "How to invoke this scraper.",
                 "properties": {
                   "headers": {
                     "additionalProperties": {
@@ -1233,26 +1238,26 @@
                     "type": "string"
                   },
                   "url": {
-                    "description": "Path to call, for example `/v1/scripts/amazon_search`.",
+                    "description": "Path to call, for example `/v1/scrapers/amazon_search`.",
                     "type": "string"
                   }
                 },
                 "type": "object"
               },
               "item_credits": {
-                "description": "Only on scripts with per-item details; charged per item whose details were retrieved.",
+                "description": "Only on scrapers with per-item details; charged per item whose details were retrieved.",
                 "type": "number"
               },
               "name": {
                 "type": "string"
               },
               "not_found_credits": {
-                "description": "Credits charged when the target does not exist.",
+                "description": "Credits charged when the target does not exist or the result has no content.",
                 "type": "number"
               },
               "params_schema": {
                 "additionalProperties": true,
-                "description": "JSON Schema of the **whole** `POST /v1/scripts/{script_id}` request body,\nincluding switches such as `extract_details`; keys outside it are rejected.\n",
+                "description": "JSON Schema of the **whole** `POST /v1/scrapers/{scraper_id}` request body,\nincluding switches such as `extract_details`; keys outside it are rejected.\nForwarded as published by the fetch service; its exact fields can change.\n",
                 "type": "object"
               },
               "platform": {
@@ -1263,12 +1268,12 @@
                 "description": "Ready-to-send request body that satisfies `params_schema`.",
                 "type": "object"
               },
-              "script_id": {
-                "description": "Script identifier, matching the path.",
+              "scraper_id": {
+                "description": "Scraper identifier, matching the path.",
                 "type": "string"
               },
               "timeout_ms": {
-                "description": "The longest the fetch service waits for one call, including its own retries and\nper-item details (for scripts with per-item details: with details enabled).\n",
+                "description": "The default timeout for this scraper in milliseconds; a request may override\nit with its own `timeout_ms` (1000–120000, default 60000).\n",
                 "type": "integer"
               }
             },
@@ -1283,14 +1288,14 @@
         },
         "type": "object"
       },
-      "ScriptEnrichSummary": {
-        "description": "Present only when per-item details were enabled. For reference only: the call's\noutcome depends on the list alone, and items without details do not fail it.\n",
+      "ScraperEnrichSummary": {
+        "description": "Present only when per-item details were enabled. For reference only: an item whose\nlookup fails or times out on its own before the call's deadline is delivered as\n`detail: null` without failing the call, but if any lookup is still unfinished at\nthe whole-call deadline the call itself fails (`502` / `16000`, not charged).\n",
         "properties": {
           "failed": {
             "items": {
               "properties": {
                 "code": {
-                  "description": "Why the details are missing: a `TARGET_*` code of the data source, or\n`TARGET_NOT_FOUND`, `ITEM_KEY_MISSING`, `ATTACH_CONFLICT`, `RATE_LIMITED`.\n",
+                  "description": "Why the details are missing: `INTERNAL_ERROR` (the data source failed —\nincluding its rate limiting — or returned details that do not match the\nitem), `TARGET_NOT_FOUND` (the item does not exist), `TARGET_TIMEOUT` (that\nsingle lookup timed out), `ITEM_KEY_MISSING` or `ATTACH_CONFLICT` (see\n`index`).\n",
                   "type": "string"
                 },
                 "index": {
@@ -1334,57 +1339,69 @@
         ],
         "type": "object"
       },
-      "ScriptExecuteRequest": {
+      "ScraperExecuteRequest": {
         "additionalProperties": true,
-        "description": "The script's input. Keys and constraints come from `data.data.params_schema` of\n`GET /v1/scripts/{script_id}`; `type` is not accepted, and only US-site links are\naccepted in this release.\n",
+        "description": "The scraper's input, sent as `application/json` and smaller than 1 MiB. Keys and\nconstraints come from `data.data.params_schema` of `GET /v1/scrapers/{scraper_id}`:\n`query`, `asin`, `seller_id`, `product_id` (optional `zipcode`), `extract_details`\nand `timeout_ms` (1000–120000, default 60000). `type` is not accepted, and the old\n`url` and `region` inputs are rejected. Explicit `null` values, duplicate keys,\nunknown fields and values that break the field's type, pattern, length or range\nare rejected (`400` / `16002`) before the data source is called.\n",
         "example": {
           "extract_details": true,
-          "url": "https://www.amazon.com/s?k=wireless+mouse"
+          "query": "wireless mouse"
         },
         "type": "object"
       },
-      "ScriptMeta": {
+      "ScraperMeta": {
         "properties": {
           "completed_at": {
             "format": "date-time",
             "type": "string"
+          },
+          "count": {
+            "description": "Only on list scrapers (such as `amazon_search`): the number of list items\ndelivered; `0` for a success without content.\n",
+            "minimum": 0,
+            "type": "integer"
           },
           "created_at": {
             "format": "date-time",
             "type": "string"
           },
           "details": {
-            "$ref": "#/components/schemas/ScriptEnrichSummary"
-          },
-          "is_stale": {
-            "description": "Whether the data is older than the data source's freshness threshold; `null` when the data source did not say.",
-            "nullable": true,
-            "type": "boolean"
+            "$ref": "#/components/schemas/ScraperEnrichSummary"
           },
           "response_time_ms": {
             "type": "integer"
           },
-          "script_id": {
+          "result": {
+            "properties": {
+              "is_stale": {
+                "description": "Whether the data is older than the data source's freshness threshold; `null`\nwhen the data source did not say. With per-item details it covers the list\nand every attached detail (`null` details do not count): `true` if any of them\nis stale, otherwise `null` if the data source did not say for one of them,\notherwise `false`.\n",
+                "nullable": true,
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "is_stale"
+            ],
+            "type": "object"
+          },
+          "scraper_id": {
             "type": "string"
           },
-          "synced_at": {
-            "description": "When the data source last synchronised this data; `null` when it did not say.",
-            "format": "date-time",
+          "snapshot_id": {
+            "description": "Always `null` — scrapers keep no snapshot.",
             "nullable": true,
             "type": "string"
           }
         },
         "required": [
-          "script_id",
+          "scraper_id",
           "created_at",
           "completed_at",
           "response_time_ms",
-          "is_stale",
-          "synced_at"
+          "snapshot_id",
+          "result"
         ],
         "type": "object"
       },
-      "ScriptSummary": {
+      "ScraperSummary": {
         "properties": {
           "category": {
             "example": "ecommerce",
@@ -1398,7 +1415,7 @@
             "type": "string"
           },
           "item_credits": {
-            "description": "Only on scripts with per-item details: credits charged for every item whose\ndetails were retrieved.\n",
+            "description": "Only on scrapers with per-item details: credits charged for every item whose\ndetails were retrieved.\n",
             "type": "number"
           },
           "name": {
@@ -1406,21 +1423,21 @@
             "type": "string"
           },
           "not_found_credits": {
-            "description": "Credits charged when the target does not exist (`outputs: null`).",
+            "description": "Credits charged when the target does not exist or the result has no content (`outputs: null`).",
             "type": "number"
           },
           "platform": {
             "example": "amazon",
             "type": "string"
           },
-          "script_id": {
-            "description": "Script identifier; the path parameter of `GET` / `POST /v1/scripts/{script_id}`.",
+          "scraper_id": {
+            "description": "Scraper identifier; the path parameter of `GET` / `POST /v1/scrapers/{scraper_id}`.",
             "example": "amazon_search",
             "type": "string"
           }
         },
         "required": [
-          "script_id",
+          "scraper_id",
           "category",
           "platform",
           "name",
@@ -2810,7 +2827,7 @@
     }
   },
   "info": {
-    "description": "One API key for the four retrieval capabilities (extract, template, search, map),\nready-made data scripts (scripts) and change monitoring (watch), all running on\nflowda's fetch network.\n\n* **Base URL** — the host this documentation is served from\n  (production: `https://openapi.flowda.ai`).\n* **Response body** — every capability endpoint returns the fetch platform's own\n  response body, projected verbatim into `data`. Field names and semantics therefore\n  match the platform contract; the only exception is that internal fields\n  (for example `meta.snapshot_id`, the platform's snapshot storage path) are **removed**.\n\n## Credentials\n\nThree credential forms are accepted, all of them scoped to your account:\n\n| How | Header | Notes |\n| --- | --- | --- |\n| API key | `Authorization: Bearer flw_<env>_<key_id>_<secret>` | Created in the console. Per-endpoint `scope` is enforced. |\n| API key | `X-API-Key: <key>` | Equivalent form; `Authorization` wins when both are present. |\n| Session | `Authorization: Bearer <JWT>` or the `flowda_token` cookie | Obtained by signing in to the console. A session is the account owner, so **scopes are not enforced**. |\n\nScopes: `extract` (extract, template, templates, scripts), `search`, `map`, `watch`.\nA key that lacks a scope gets **403 with code 12015** (not 401) — the credential is\nvalid, the grant is not; `data.required_scope` names the scope you need.\n`GET /v1/account` tells you which scopes your key carries.\n\n## Response envelope\n\nSuccess — HTTP 200, `code` is `0`:\n\n```json\n{\n  \"code\": 0,\n  \"message\": \"success\",\n  \"request_id\": \"req_6a99053110d62d17\",\n  \"data\": {\n    \"success\": true,\n    \"request_id\": \"req_01K7XT3B6C9D4M2Q\",\n    \"credits_used\": 1,\n    \"outputs\": { \"markdown\": \"# Example\" },\n    \"meta\": { \"strategy_used\": \"X1\", \"cache_hit\": true }\n  }\n}\n```\n\nFailure — the HTTP status is the one in the table below and `code` is a non-zero\napplication code. Every failure body has `code`, `message` and `request_id`; the\nonly optional members are `details` and, for a single code, `data`:\n\n```json\n{\n  \"code\": 16002,\n  \"message\": \"the request was rejected, see details\",\n  \"request_id\": \"req_6a99053110d62d17\",\n  \"details\": [\"The request body is invalid(url).\"]\n}\n```\n\n`details` is present only for the codes marked *yes* in the error table: it carries\nthe reason the request failed — for 16xxx codes that is the fetch service's own\nexplanation (usually naming the exact field), for the rest it is ours — and it is\nthe fastest way to fix a rejected call.\n\n`data` is present on **exactly one** failure: a scope denial (`403` with code\n`12015`) puts the missing scope in `data.required_scope`, because that is the one\nfield the caller needs in order to fix the key:\n\n```json\n{\n  \"code\": 12015,\n  \"message\": \"api key scope denied\",\n  \"request_id\": \"req_6a99053110d62d17\",\n  \"data\": { \"required_scope\": \"map\" }\n}\n```\n\nEvery other failure omits `data`, so a failure handler must treat it as optional\nrather than required or forbidden.\n\n## ⚠️ Check `data.success`, not just the status code\n\nThe fetch platform reports \"the target could not be retrieved\" **inside a 200\nresponse**: HTTP 200, outer `code: 0`, but `data.success: false` with a platform\ncode and message:\n\n```json\n{\n  \"code\": 0,\n  \"message\": \"success\",\n  \"request_id\": \"req_a1b2c3d4e5f60718\",\n  \"data\": {\n    \"success\": false,\n    \"code\": \"TARGET_DNS_ERROR\",\n    \"message\": \"The target host could not be resolved.\",\n    \"request_id\": \"core-req-9f2c1b\"\n  }\n}\n```\n\nSo a client must treat `data.success === false` as a failed call even though the\nstatus is 200. (The same rule is applied to your call log: such a call is recorded\nas **failed**, with the platform code and reason attached.)\n`data.success` is always present for capability calls.\n\n### What `data.code` can contain\n\n`data.code` is an uppercase string owned by the fetch service. The lists below are\nthe codes that endpoint can currently produce; anything else should be handled like\n`UNKNOWN_ERROR`.\n\n**extract** — `TARGET_TIMEOUT`, `TARGET_DNS_ERROR` (the host, or a redirect target,\ncould not be resolved), `TARGET_SSL_ERROR`, `TARGET_SITE_ERROR` (unreachable,\nredirect loop, invalid redirect, non-routable address), `TARGET_ALL_ENGINES_FAILED`\n(every retrieval engine failed, or the page has no readable content — a\nJavaScript-only page also lands here: retry with `advanced_mode`),\n`TARGET_NO_CONTENT` (the page was fetched but had nothing extractable — an empty\nshell, typically a client-rendered page whose text never appeared: try\n`advanced_mode`, `wait_for_ms`, or a different URL),\n`TARGET_UNSUPPORTED_FILE_TYPE` (the target is a file type we do not deliver),\n`UNKNOWN_ERROR`.\n\n**template** — `TARGET_SITE_ERROR`, `TARGET_DNS_ERROR`, `TARGET_TIMEOUT`,\n`TARGET_SSL_ERROR`, `TARGET_ALL_ENGINES_FAILED`, `TEMPLATE_MISMATCH` (the page no\nlonger matches the template contract), `UNKNOWN_ERROR`. A missing product or an\nempty listing is *not* one of these: it comes back as a success with\n`outputs: null` and is still billed.\n\n**scripts** — `TARGET_ALL_ENGINES_FAILED`, `TARGET_TIMEOUT`, `TARGET_SITE_ERROR`,\n`UNKNOWN_ERROR` (also used when a script's pre-delivery check of the result fails).\nA target that does not exist is *not* one of these: it comes back as a success with\n`outputs: null` and is billed the script's `not_found_credits`.\n\n**map** — `INVALID_REQUEST`, `INVALID_API_KEY`, `INSUFFICIENT_CREDITS`,\n`RATE_LIMITED`, `INTERNAL_ERROR`, `TARGET_ALL_ENGINES_FAILED`, `TARGET_TIMEOUT`,\n`UNKNOWN_ERROR`.\n\n**search** — a per-result extraction failure is reported inside\n`data.outputs[].extract` (`success: false` on that result) and does not fail the call;\na platform-level failure uses this shape like every other capability endpoint.\n\nTwo extract rejections use the HTTP status line instead of `data.success`, and arrive\nwith `16002`: `EXTRACTION_SELECTION_EMPTY` (your `exclude_tags` removed all body text)\nand `EXTRACTION_OUTPUT_TOO_LARGE` (the parser output exceeded the resource budget —\nreduce `formats`).\n\nRequests for `formats: [\"json\"]` have two further `400` rejections, also reported with\n`16002` and explained in `details`: `JSON_OPTIONS_MISSING` (`json_options` was omitted,\nor neither `schema` nor `prompt` carried content) and `JSON_SCHEMA_INVALID` (the schema\nwas rejected; the message names the position). Sending `json_options` without\n`formats: [\"json\"]` is an ordinary invalid request. A JSON extraction that finds\nnothing is **not** an error: it comes back as a success with `outputs.json: null` and a\n`warning`.\n\n## Two request identifiers — quote both in a support request\n\n| Value | Who generated it | Where |\n| --- | --- | --- |\n| `request_id` (envelope) | flowda | Envelope of every response, success or failure |\n| `request_id` inside `data` | the fetch platform | Platform response body; identical to the `X-Upstream-Request-Id` response header |\n\nFor `POST /v1/map` the value inside `data` may be the fetch network's own identifier\ninstead of the platform's; the `X-Upstream-Request-Id` header is the authoritative\none when you need to trace a single call.\n\n## Replay\n\n`GET /v1/replay/{request_id}` returns the **original response body** of an earlier\ncapability call, byte for byte, without calling the fetch service again.\n\n* The path parameter is the **platform** request id — the `X-Upstream-Request-Id`\n  response header of the original call (also `data.request_id` inside its body).\n  flowda's own envelope `request_id` is a different value and is **not** accepted.\n* The id format is `req_YYYYMMDD_<hex16>`. Older ids (`req_<hex16>`) were never\n  retained and answer `404`.\n* A replay is **never billed** and does not re-run the call: `data.credits_used` is\n  what the *original* call was billed, and `data.success` is the *original* outcome —\n  `false` means the call you replayed had failed. The replay itself succeeded.\n* Ownership is enforced per account: another account's `request_id` answers `404`,\n  exactly as if it did not exist. The key must also carry the scope of the original\n  operation (`search`, `extract` or `map`; a script result needs `extract`), otherwise\n  the answer is `403` with code `12015`.\n* Script results (`POST /v1/scripts/{script_id}`) are retained for 90 days and are\n  returned exactly as delivered, `outputs` included.\n* Results are retained for a limited time. Once a result is gone the endpoint answers\n  `410` (code `11006`) — retrying will not bring it back. A result that is still being\n  archived answers `409` with `Retry-After: 1`.\n* The response carries the original call's metadata as headers: `X-Replay-Of` (the\n  replayed id), `X-Replay-Operation` (`search` / `extract` / `map` / `scripts`),\n  `X-Original-Status` and `X-Original-Outcome` (`succeeded` / `failed`).\n\n## Error codes\n\n| code | HTTP | Meaning | What to do | `details` |\n| --- | --- | --- | --- | --- |\n| 10000 | 500 | Internal error | Retry later; contact us if it persists | no |\n| 11000 | 400 | Invalid request | Fix the request as described in `details` | yes |\n| 11004 | 404 | Not found | Check the path; jobs and checks must belong to your account | no |\n| 11005 | 405 | Method not allowed | Use the documented method | no |\n| 11006 | 410 | The result is no longer available | Do not retry; the result was not retained | no |\n| 12001 | 401 | `authentication required` — no credential was sent, or what was sent is neither an API key (`flw_…`) nor a session token (a three-part JWT) | Send an API key or a session token | no |\n| 12002 | 401 | `invalid token` — the session token is well-formed but failed verification, has expired, or belongs to a disabled account | Sign in again to obtain a new session token; a disabled account cannot sign in until it is re-enabled | no |\n| 12003 | 403 | Forbidden | Account disabled, or the write request failed its origin check | no |\n| 12014 | 401 | `invalid api key` — the API key has the right shape but is unknown, revoked, expired or not allowed from this address | Check the key in the console | no |\n| 12015 | 403 | `api key scope denied` — the key is valid but lacks this endpoint's scope | Add the scope named in `data.required_scope` | no |\n| 12017 | 403 | `access denied` — the request comes from a network we do not accept | Do not retry from this address; contact us if you believe this is a mistake | no |\n| 12018 | 403 | `this account is suspended` — the account group is frozen or banned, or the account was disabled (API keys stop working until it is re-enabled) | Contact the address shown in `message` | no |\n| 13000 | 429 | Rate limit exceeded | Back off using `Retry-After` | no |\n| 13002 | 402 | Daily quota exhausted | Wait for the next UTC day, or ask us for a higher quota | yes |\n| 13003 | 402 | Free credits exhausted | Wait for the next period (`X-Credits-Period-End`), or contact us | yes |\n| 13004 | 429 | `ip blocked` — too many invalid credentials from this address | Back off using `Retry-After` | no |\n| 14000 | 500 | Storage unavailable | Retry later; contact us if it persists | no |\n| 16000 | 502 | The fetch service failed | Retry later | no |\n| 16001 | 504 | The fetch service did not answer in time | Retry later | no |\n| 16002 | 400 | The fetch service rejected the request | Fix the request as described in `details` | yes |\n| 16003 | 429 | The fetch service is rate limiting | Reduce concurrency and retry | no |\n| 16004 | 402 | The fetch service has no credits left | Contact us to top up | yes |\n| 16005 | 503 | The fetch service is unreachable | Retry later | no |\n| 16006 | 400 | `webhook_url` rejected | Fix the URL as described in `details` | yes |\n| 16007 | 401 | Webhook signature invalid | Only returned on the platform callback endpoint | no |\n| 16008 | 409 | Conflicts with the job's current state | Adjust the state; `details` says which conflict | yes |\n| 16009 | 500 | Configuration problem on our side | **Contact us — retrying will not help** | no |\n| 16010 | 503 | The request gate is temporarily unavailable | Retry later | no |\n\nCodes in the 16xxx range describe the fetch service. `16009` means *our* platform\ncredential is broken (a flowda-side configuration fault), never your API key:\nit is deliberately not a 401 so that you do not go looking for a problem in your\nown credentials.\n\nEvery `429` answer carries a `Retry-After` header, in seconds, and is safe to retry\nafter that delay: nothing was executed and nothing was billed.\n\n## Rate limits\n\nRequests are accounted in token buckets. These are the deployment defaults:\n\n| Traffic | Requests / second | Burst | Bucket |\n| --- | --- | --- | --- |\n| `/v1/**` with an API key | 5 | 10 | per API key (`key_id`) |\n| `/v1/**` with a session token | not bucketed | — | — |\n| unauthenticated paths (`/api/v1/healthz`, `/api/v1/readyz`, webhook receivers) | 5 | 10 | per client IP |\n| sign-in endpoints | 1 | 5 | per client IP |\n\n* Limits are counted **per API key**: two keys of the same account each get their own\n  bucket, so `N` keys can reach `N × 5` requests per second. The key object also carries\n  `rate_limit_rps`, a per-key limit the operator may set; `0` means \"use the account\n  default\".\n* The account-level bucket (20 requests / second, burst 40) governs authenticated\n  traffic **outside** `/v1/**`. `/v1/**` is exempt from it on purpose: bucketing that\n  surface by IP would make customers behind one NAT egress compete for a single bucket.\n* Exceeding a limit answers `429` with code `13000` (`RATE_LIMITED`) and a `Retry-After`\n  header in seconds. Back off for at least that long — retrying immediately only keeps\n  the bucket empty.\n* Rate limiting is independent of billing and quota: a `429` is not a billed call, does\n  not consume credits, and does not appear in your call log as a capability call.\n\n## Form-encoded request bodies\n\nEndpoints that accept both `application/json` and `application/x-www-form-urlencoded`\nuse the same field names for both media types. Form-encoded bodies are converted to\nJSON before processing, so all validation and field rules apply identically.\n\n### Encoding rules\n\n- **Strings**: send as a single value. Repeating the same field name for scalar fields\n  returns `400` with code `11000`.\n- **Booleans**: only `true` and `false` are accepted (as literal strings, unquoted).\n- **Integers**: decimal notation only; no leading zeros or decimal points (`01`, `1.0` rejected).\n- **Arrays**: repeat the field name (`formats=markdown&formats=links`), or send a JSON\n  array as a single string value (`formats=[\"markdown\",\"links\"]`). If the value starts\n  with `[` but is not valid JSON (for example, the CSS selector `[data-kind]`), it is\n  treated as a regular string element in a single-item array.\n- **Objects** (`headers`, `extract_options`, `json_options`, `params`): send as a JSON\n  object string (`headers={\"Accept-Language\":\"en-US\"}`).\n- **Empty values**: a field sent with an empty value (`include_tags=`) means \"not\n  provided\" — it is dropped before the request is forwarded, exactly as if you had\n  left the field out. Send `include_tags=[]` if you really need an empty array.\n- **Character encoding**: UTF-8 only. A `charset` parameter other than `utf-8` or a\n  body that is not valid UTF-8 after percent-decoding returns `400` with code `11000`.\n\nUnknown fields are accepted and forwarded — the fetch service will reject them with a\nspecific field message if they are not recognized. This matches the JSON behavior.\n\n**Example**:\n\n```\nPOST /v1/extract HTTP/1.1\nContent-Type: application/x-www-form-urlencoded\n\nurl=https%3A%2F%2Fexample.com&formats=markdown&formats=links&only_main_content=false&max_age_ms=0&headers=%7B%22Accept-Language%22%3A%22en-US%22%7D\n```\n\nis equivalent to:\n\n```json\n{\n  \"url\": \"https://example.com\",\n  \"formats\": [\"markdown\", \"links\"],\n  \"only_main_content\": false,\n  \"max_age_ms\": 0,\n  \"headers\": {\"Accept-Language\": \"en-US\"}\n}\n```\n\n## Billing\n\n* Every call to a capability endpoint is billed once it reaches the fetch service.\n  **There is no idempotency key**, so a retry after a timeout can be billed twice —\n  confirm the outcome in your call log before retrying.\n* `credits_used` in the response reports what this call cost:\n  extract costs 1 credit on a cache hit and 1 / 3 / 5 by the strategy used on a miss,\n  **plus 3 when `formats` contains `json`** (4 / 6 / 8) — the JSON surcharge is charged\n  once the page is fetched, whether or not the extraction produced data;\n  template execution costs a flat 5 credits (a successful but empty result still\n  costs 5, a failed execution costs 0); search is billed per result; a script costs\n  its catalogue price (`credits`, currently 5; `not_found_credits` when the target does\n  not exist), plus `item_credits` for every item whose details were retrieved when\n  `extract_details` is on — there is no limit on the number of items, so a call with\n  details has no fixed maximum (30 items, 28 details → 5 + 28 × 5 = 145).\n* A script call with `extract_details: true` starts only when your available credits\n  (balance minus what your own in-flight calls reserve) are at least 155 (5 + 30 × 5;\n  the 30 is an operator setting): below that it answers `402` / `13003`, or `429` /\n  `13000` when the balance is enough but reserved by your in-flight calls. When flowda\n  cannot complete this check (its credit store is temporarily unavailable) the call\n  answers `503` / `16010` with `Retry-After` instead of running. It is then charged its\n  actual `credits_used`, which may exceed 155.\n* **Failed calls are not billed.** A platform failure — HTTP 200 with\n  `data.success: false`, for example `TARGET_NO_CONTENT` — carries no `credits_used`,\n  so nothing is charged and there is nothing to check in your call log. The one\n  exception is a JSON extraction that came back as a success with `outputs.json: null`:\n  that call succeeded, so it is billed like any other JSON extraction.\n* Watch is billed **per check**, not per content change: every check the fetch service\n  runs reports its own `credits_used` (1 / 3 / 5 by strategy) whether or not the page\n  changed, and a job without a `webhook_url` is billed exactly the same. Only requests\n  rejected **before** a check runs — invalid arguments, failed authentication, unknown\n  job, paused job, overlapping execution, rate limiting — produce no check and cost\n  nothing. There is no endpoint you have to call for a scheduled check to be counted:\n  the fetch service reports each check to flowda on its own.\n* `GET /v1/templates`, `GET /v1/templates/{template_id}`, `GET /v1/scripts` and\n  `GET /v1/scripts/{script_id}` are metadata calls: they cost 0 credits but still\n  appear in your call log.\n* Your account receives a fixed number of free credits **every day at 00:00 UTC**.\n  A new account is granted the full amount when it is created, and its first period\n  simply runs until the next 00:00 UTC. `remaining`\n  in `GET /v1/credits/balance` is what is left in the current period; unused\n  credits expire at `period_end_at` and do not roll over. Calls priced *after*\n  the fact (extract, search, scripts, watch check) may take `remaining` below zero, so the\n  balance can be negative until the next period starts.\n* When the balance is at or below 0, billed calls answer `402` with code `13003`\n  and the headers `Retry-After`, `X-Credits-Remaining` and `X-Credits-Period-End`.\n  Metadata, dictionary, replay, account and watch-management calls are **not**\n  gated: they keep working with an exhausted balance so you can still inspect\n  your account, replay earlier results and pause or delete your jobs.\n* Calls that are still in flight reserve part of the balance until they finish.\n  When the balance is positive but fully reserved by your own in-flight calls, a\n  further billed call answers `429` with code `13000`, a short `Retry-After` and\n  `X-Credits-Remaining`. Nothing is sent to the fetch service and nothing is\n  charged; retry once the earlier calls have finished, or send fewer calls in\n  parallel when the balance is low.\n* With a balance at or below 0 you also **cannot create or resume monitoring jobs**:\n  `POST /v1/watch/jobs` and `POST /v1/watch/jobs/{id}/resume` answer `402` with code\n  `13003`, because both of them start (or restart) scheduled checks that are billed\n  from the next run on. Nothing is created, resumed or sent to the fetch service in\n  that case — a paused job simply stays paused.\n* Billed calls **that actually charge** additionally answer with `X-Credits-Charged`\n  (credits taken by this call), `X-Credits-Remaining` (balance afterwards) and\n  `X-Credits-Period-End` (RFC 3339 instant at which the current period ends). All\n  three are decimal strings with 4 decimals. Free calls, checks the fetch service\n  billed at 0, and Watch checks already accounted for carry **none** of them: an\n  absent `X-Credits-Charged` means \"nothing was charged\", never \"0 credits charged\".\n  The `402` responses keep the header set documented with code `13003`.\n* `render_js` is an internal troubleshooting switch of the fetch service and is\n  **not exposed** — use `advanced_mode` when a page needs rendering.\n* A request that carries your own `headers` never reads the platform's snapshot\n  cache, and the target URL stays marked for 48 hours. Do not send `headers` for\n  private pages you do not want to be re-fetched.\n\n### Credit headers\n\nSix response headers carry the credit state. They are part of the contract: use them\ninstead of calling `GET /v1/credits/balance` after every request.\n\n| Header | Sent on | Format | Meaning |\n| --- | --- | --- | --- |\n| `X-Credits-Charged` | `200` of a billed call that was actually charged | decimal string, 4 decimals (`3.0000`) | Credits taken by this call. Absent means nothing was charged — never \"0 charged\". |\n| `X-Credits-Remaining` | the same `200`; every `402` with code `13003`; the `429` described below | decimal string, 4 decimals (`989.8000`, `0.0000`, `-2.0000`) | Balance after this call. Can be negative after a call that cost more than what was left. |\n| `X-Credits-Period-End` | the same `200`; every `402` with code `13003` | RFC 3339 instant in UTC (`2026-12-02T00:00:00Z`) | When the current period ends. Same instant as `period_end_at` of `GET /v1/credits/balance`. |\n| `Retry-After` | every `402` with code `13003` | integer seconds | Seconds until the current period ends; it counts down as time passes. Billed calls keep failing until then. |\n| `Retry-After` | `429` with code `13000` | integer seconds | A few seconds. Either a rate limit, or — when `X-Credits-Remaining` is also present — the balance is positive but reserved by your own calls that are still in flight. |\n\nHow to use them:\n\n* Show the balance from `X-Credits-Remaining` of the latest response; there is no need\n  to poll the balance endpoint.\n* On `402` / `13003`, stop sending billed calls and resume after `Retry-After` seconds\n  (or at `X-Credits-Period-End`). Retrying earlier always fails.\n* On `429` / `13000` **with** `X-Credits-Remaining`, wait for your in-flight calls to\n  finish (a few seconds) and retry, or lower your parallelism while the balance is low.\n* Free calls (account, balance, dictionaries, replay, watch management) never carry\n  `X-Credits-Charged`.\n\n### Scheduled monitoring checks\n\nScheduled checks of a monitoring job are billed like manual ones: every check that the\nfetch service reports with `credits_used` is charged to the account that owns the job.\nBecause a scheduled check is not a request of yours, there is no response to put the\nheaders on — read the balance from `GET /v1/credits/balance` or from the headers of\nyour next call.\n\nWhen the balance reaches 0 or below, flowda pauses the account's running jobs on its\nown. Such a job shows `status: \"paused\"` with `paused_reason: \"insufficient_credits\"`\n(a job you paused yourself shows `paused_reason: \"user\"`). Paused jobs are **not**\nresumed automatically when new credits arrive: resume them with\n`POST /v1/watch/jobs/{id}/resume`, which requires a positive balance. A check that was\nalready running when the balance ran out may still complete; it is not charged.\n\nWhen an account is disabled, flowda also pauses its running jobs (`paused_reason:\n\"account_disabled\"`), usually within about a minute. Checks that complete after the\naccount is disabled are not charged — this takes effect within about 30 seconds of the\naccount being disabled — and no callback is sent for them: a change event produced in\nthat window is **dropped** and is not delivered after the account is re-enabled. Rarely,\na check whose completion flowda never received may still be charged after the account\nis re-enabled. Callbacks that were already queued before the account was disabled wait\nand are delivered after it is re-enabled. Once the account is re-enabled, flowda resumes\nexactly those jobs. Jobs you had paused yourself stay paused, and so do jobs flowda had\nalready paused for lack of credits (`paused_reason: \"insufficient_credits\"`); a job is\nalso left paused with that reason if the balance is at or below 0 by then.\n\n## Availability\n\nThe whole `/v1/**` surface (capabilities, `GET /v1/account`, this documentation and\neverything under `/v1/watch`) shares a single server-side switch. When the operator\nhas it off, **every** `/v1` route answers `404` with code `11004` — that is a\ndeliberate, uniform state, not a routing mistake. `GET /api/v1/healthz` and\n`GET /api/v1/readyz` stay available either way.\n",
+    "description": "One API key for the four retrieval capabilities (extract, template, search, map),\nready-made data scrapers (scrapers) and change monitoring (watch), all running on\nflowda's fetch network.\n\n* **Base URL** — the host this documentation is served from\n  (production: `https://openapi.flowda.ai`).\n* **Response body** — every capability endpoint returns the fetch platform's own\n  response body, projected verbatim into `data`. Field names and semantics therefore\n  match the platform contract; the only exception is that internal fields\n  (for example `meta.snapshot_id`, the platform's snapshot storage path) are **removed**.\n  Scraper results (`/v1/scrapers`) are delivered without any removal: their\n  `meta.snapshot_id` is always `null`. The scraper endpoints also rename a few fixed\n  fields to the public contract: the list uses `data.scrapers[]` with each item's\n  `scraper_id`, the details use `data.scraper_id` and\n  `data.execution.url: /v1/scrapers/<id>`, and execution (as well as a scraper result\n  replay) uses `meta.scraper_id`; all other bytes are unchanged, including `outputs`.\n\n## Credentials\n\nThree credential forms are accepted, all of them scoped to your account:\n\n| How | Header | Notes |\n| --- | --- | --- |\n| API key | `Authorization: Bearer flw_<env>_<key_id>_<secret>` | Created in the console. Per-endpoint `scope` is enforced. |\n| API key | `X-API-Key: <key>` | Equivalent form; `Authorization` wins when both are present. |\n| Session | `Authorization: Bearer <JWT>` or the `flowda_token` cookie | Obtained by signing in to the console. A session is the account owner, so **scopes are not enforced**. |\n\nScopes: `extract` (extract, template, templates, scrapers), `search`, `map`, `watch`.\nA key that lacks a scope gets **403 with code 12015** (not 401) — the credential is\nvalid, the grant is not; `data.required_scope` names the scope you need.\n`GET /v1/account` tells you which scopes your key carries.\n\n## Response envelope\n\nSuccess — HTTP 200, `code` is `0`:\n\n```json\n{\n  \"code\": 0,\n  \"message\": \"success\",\n  \"request_id\": \"req_6a99053110d62d17\",\n  \"data\": {\n    \"success\": true,\n    \"request_id\": \"req_01K7XT3B6C9D4M2Q\",\n    \"credits_used\": 1,\n    \"outputs\": { \"markdown\": \"# Example\" },\n    \"meta\": { \"strategy_used\": \"X1\", \"cache_hit\": true }\n  }\n}\n```\n\nFailure — the HTTP status is the one in the table below and `code` is a non-zero\napplication code. Every failure body has `code`, `message` and `request_id`; the\nonly optional members are `details` and, for a single code, `data`:\n\n```json\n{\n  \"code\": 16002,\n  \"message\": \"the request was rejected, see details\",\n  \"request_id\": \"req_6a99053110d62d17\",\n  \"details\": [\"The request body is invalid(url).\"]\n}\n```\n\n`details` is present only for the codes marked *yes* in the error table: it carries\nthe reason the request failed — for 16xxx codes that is the fetch service's own\nexplanation (usually naming the exact field), for the rest it is ours — and it is\nthe fastest way to fix a rejected call.\n\n`data` is present on **exactly one** failure: a scope denial (`403` with code\n`12015`) puts the missing scope in `data.required_scope`, because that is the one\nfield the caller needs in order to fix the key:\n\n```json\n{\n  \"code\": 12015,\n  \"message\": \"api key scope denied\",\n  \"request_id\": \"req_6a99053110d62d17\",\n  \"data\": { \"required_scope\": \"map\" }\n}\n```\n\nEvery other failure omits `data`, so a failure handler must treat it as optional\nrather than required or forbidden.\n\n## ⚠️ Check `data.success`, not just the status code\n\nThe fetch platform reports \"the target could not be retrieved\" **inside a 200\nresponse**: HTTP 200, outer `code: 0`, but `data.success: false` with a platform\ncode and message:\n\n```json\n{\n  \"code\": 0,\n  \"message\": \"success\",\n  \"request_id\": \"req_a1b2c3d4e5f60718\",\n  \"data\": {\n    \"success\": false,\n    \"code\": \"TARGET_DNS_ERROR\",\n    \"message\": \"The target host could not be resolved.\",\n    \"request_id\": \"core-req-9f2c1b\"\n  }\n}\n```\n\nSo a client must treat `data.success === false` as a failed call even though the\nstatus is 200. (The same rule is applied to your call log: such a call is recorded\nas **failed**, with the platform code and reason attached.)\n`data.success` is always present for capability calls.\n\n### What `data.code` can contain\n\n`data.code` is an uppercase string owned by the fetch service. The lists below are\nthe codes that endpoint can currently produce; anything else should be handled like\n`UNKNOWN_ERROR`.\n\n**extract** — `TARGET_TIMEOUT`, `TARGET_DNS_ERROR` (the host, or a redirect target,\ncould not be resolved), `TARGET_SSL_ERROR`, `TARGET_SITE_ERROR` (unreachable,\nredirect loop, invalid redirect, non-routable address), `TARGET_ALL_ENGINES_FAILED`\n(every retrieval engine failed, or the page has no readable content — a\nJavaScript-only page also lands here: retry with `advanced_mode`),\n`TARGET_NO_CONTENT` (the page was fetched but had nothing extractable — an empty\nshell, typically a client-rendered page whose text never appeared: try\n`advanced_mode`, `wait_for_ms`, or a different URL),\n`TARGET_UNSUPPORTED_FILE_TYPE` (the target is a file type we do not deliver),\n`UNKNOWN_ERROR`.\n\n**template** — `TARGET_SITE_ERROR`, `TARGET_DNS_ERROR`, `TARGET_TIMEOUT`,\n`TARGET_SSL_ERROR`, `TARGET_ALL_ENGINES_FAILED`, `TEMPLATE_MISMATCH` (the page no\nlonger matches the template contract), `UNKNOWN_ERROR`. A missing product or an\nempty listing is *not* one of these: it comes back as a success with\n`outputs: null` and is still billed.\n\n**scrapers** — none. `POST /v1/scrapers/{scraper_id}` never answers HTTP 200 with\n`data.success: false`: a failure of the data source, a result that fails the\nscraper's pre-delivery check and a call that runs out of time all answer `502` with\ncode `16000` and are not billed. A target that does not exist, or a result without\ncontent, comes back as a success with `outputs: null` and is billed the scraper's\n`not_found_credits`.\n\n**map** — `INVALID_REQUEST`, `INVALID_API_KEY`, `INSUFFICIENT_CREDITS`,\n`RATE_LIMITED`, `INTERNAL_ERROR`, `TARGET_ALL_ENGINES_FAILED`, `TARGET_TIMEOUT`,\n`UNKNOWN_ERROR`.\n\n**search** — a per-result extraction failure is reported inside\n`data.outputs[].extract` (`success: false` on that result) and does not fail the call;\na platform-level failure uses this shape like every other capability endpoint.\n\nTwo extract rejections use the HTTP status line instead of `data.success`, and arrive\nwith `16002`: `EXTRACTION_SELECTION_EMPTY` (your `exclude_tags` removed all body text)\nand `EXTRACTION_OUTPUT_TOO_LARGE` (the parser output exceeded the resource budget —\nreduce `formats`).\n\nRequests for `formats: [\"json\"]` have two further `400` rejections, also reported with\n`16002` and explained in `details`: `JSON_OPTIONS_MISSING` (`json_options` was omitted,\nor neither `schema` nor `prompt` carried content) and `JSON_SCHEMA_INVALID` (the schema\nwas rejected; the message names the position). Sending `json_options` without\n`formats: [\"json\"]` is an ordinary invalid request. A JSON extraction that finds\nnothing is **not** an error: it comes back as a success with `outputs.json: null` and a\n`warning`.\n\n## Two request identifiers — quote both in a support request\n\n| Value | Who generated it | Where |\n| --- | --- | --- |\n| `request_id` (envelope) | flowda | Envelope of every response, success or failure |\n| `request_id` inside `data` | the fetch platform | Platform response body; identical to the `X-Upstream-Request-Id` response header |\n\nFor `POST /v1/map` the value inside `data` may be the fetch network's own identifier\ninstead of the platform's; the `X-Upstream-Request-Id` header is the authoritative\none when you need to trace a single call.\n\n## Replay\n\n`GET /v1/replay/{request_id}` returns the **original response body** of an earlier\ncapability call, byte for byte, without calling the fetch service again. The one\nexception is a scraper result (`X-Replay-Operation: scripts`): its `meta.script_id`\n(if present) is returned as `meta.scraper_id`, matching the live scraper response;\nevery other byte is unchanged, `outputs` included.\n\n* The path parameter is the **platform** request id — the `X-Upstream-Request-Id`\n  response header of the original call (also `data.request_id` inside its body).\n  flowda's own envelope `request_id` is a different value and is **not** accepted.\n* The id format is `req_YYYYMMDD_<hex16>`. Older ids (`req_<hex16>`) were never\n  retained and answer `404`.\n* A replay is **never billed** and does not re-run the call: `data.credits_used` is\n  what the *original* call was billed, and `data.success` is the *original* outcome —\n  `false` means the call you replayed had failed. The replay itself succeeded.\n* Ownership is enforced per account: another account's `request_id` answers `404`,\n  exactly as if it did not exist. The key must also carry the scope of the original\n  operation (`search`, `extract` or `map`; a scraper result needs `extract`), otherwise\n  the answer is `403` with code `12015`.\n* Scraper results (`POST /v1/scrapers/{scraper_id}`) are retained for 90 days and are\n  returned as delivered, `outputs` included, except for the `meta.scraper_id` rename\n  noted above.\n* Results are retained for a limited time. Once a result is gone the endpoint answers\n  `410` (code `11006`) — retrying will not bring it back. A result that is still being\n  archived answers `409` with `Retry-After: 1`.\n* The response carries the original call's metadata as headers: `X-Replay-Of` (the\n  replayed id), `X-Replay-Operation` (`search` / `extract` / `map` / `scripts`),\n  `X-Original-Status` and `X-Original-Outcome` (`succeeded` / `failed`).\n\n## Error codes\n\n| code | HTTP | Meaning | What to do | `details` |\n| --- | --- | --- | --- | --- |\n| 10000 | 500 | Internal error | Retry later; contact us if it persists | no |\n| 11000 | 400 | Invalid request | Fix the request as described in `details` | yes |\n| 11004 | 404 | Not found | Check the path; jobs and checks must belong to your account | no |\n| 11005 | 405 | Method not allowed | Use the documented method | no |\n| 11006 | 410 | The result is no longer available | Do not retry; the result was not retained | no |\n| 12001 | 401 | `authentication required` — no credential was sent, or what was sent is neither an API key (`flw_…`) nor a session token (a three-part JWT) | Send an API key or a session token | no |\n| 12002 | 401 | `invalid token` — the session token is well-formed but failed verification, has expired, or belongs to a disabled account | Sign in again to obtain a new session token; a disabled account cannot sign in until it is re-enabled | no |\n| 12003 | 403 | Forbidden | Account disabled, or the write request failed its origin check | no |\n| 12014 | 401 | `invalid api key` — the API key has the right shape but is unknown, revoked, expired or not allowed from this address | Check the key in the console | no |\n| 12015 | 403 | `api key scope denied` — the key is valid but lacks this endpoint's scope | Add the scope named in `data.required_scope` | no |\n| 12017 | 403 | `access denied` — the request comes from a network we do not accept | Do not retry from this address; contact us if you believe this is a mistake | no |\n| 12018 | 403 | `this account is suspended` — the account group is frozen or banned, or the account was disabled (API keys stop working until it is re-enabled) | Contact the address shown in `message` | no |\n| 13000 | 429 | Rate limit exceeded | Back off using `Retry-After` | no |\n| 13002 | 402 | Daily quota exhausted | Wait for the next UTC day, or ask us for a higher quota | yes |\n| 13003 | 402 | Free credits exhausted | Wait for the next period (`X-Credits-Period-End`), or contact us | yes |\n| 13004 | 429 | `ip blocked` — too many invalid credentials from this address | Back off using `Retry-After` | no |\n| 14000 | 500 | Storage unavailable | Retry later; contact us if it persists | no |\n| 16000 | 502 | The fetch service failed | Retry later | no |\n| 16001 | 504 | The fetch service did not answer in time | Retry later | no |\n| 16002 | 400 | The fetch service rejected the request | Fix the request as described in `details` | yes |\n| 16003 | 429 | The fetch service is rate limiting | Reduce concurrency and retry | no |\n| 16004 | 402 | The fetch service has no credits left | Contact us to top up | yes |\n| 16005 | 503 | The fetch service is unreachable | Retry later | no |\n| 16006 | 400 | `webhook_url` rejected | Fix the URL as described in `details` | yes |\n| 16007 | 401 | Webhook signature invalid | Only returned on the platform callback endpoint | no |\n| 16008 | 409 | Conflicts with the job's current state | Adjust the state; `details` says which conflict | yes |\n| 16009 | 500 | Configuration problem on our side | **Contact us — retrying will not help** | no |\n| 16010 | 503 | The request gate is temporarily unavailable | Retry later | no |\n\nCodes in the 16xxx range describe the fetch service. `16009` means *our* platform\ncredential is broken (a flowda-side configuration fault), never your API key:\nit is deliberately not a 401 so that you do not go looking for a problem in your\nown credentials.\n\nEvery `429` answer carries a `Retry-After` header, in seconds, and is safe to retry\nafter that delay: nothing was executed and nothing was billed.\n\n## Rate limits\n\nRequests are accounted in token buckets. These are the deployment defaults:\n\n| Traffic | Requests / second | Burst | Bucket |\n| --- | --- | --- | --- |\n| `/v1/**` with an API key | 5 | 10 | per API key (`key_id`) |\n| `/v1/**` with a session token | not bucketed | — | — |\n| unauthenticated paths (`/api/v1/healthz`, `/api/v1/readyz`, webhook receivers) | 5 | 10 | per client IP |\n| sign-in endpoints | 1 | 5 | per client IP |\n\n* Limits are counted **per API key**: two keys of the same account each get their own\n  bucket, so `N` keys can reach `N × 5` requests per second. The key object also carries\n  `rate_limit_rps`, a per-key limit the operator may set; `0` means \"use the account\n  default\".\n* The account-level bucket (20 requests / second, burst 40) governs authenticated\n  traffic **outside** `/v1/**`. `/v1/**` is exempt from it on purpose: bucketing that\n  surface by IP would make customers behind one NAT egress compete for a single bucket.\n* Exceeding a limit answers `429` with code `13000` (`RATE_LIMITED`) and a `Retry-After`\n  header in seconds. Back off for at least that long — retrying immediately only keeps\n  the bucket empty.\n* Rate limiting is independent of billing and quota: a `429` is not a billed call, does\n  not consume credits, and does not appear in your call log as a capability call.\n\n## Form-encoded request bodies\n\nEndpoints that accept both `application/json` and `application/x-www-form-urlencoded`\nuse the same field names for both media types. Form-encoded bodies are converted to\nJSON before processing, so all validation and field rules apply identically.\n\n### Encoding rules\n\n- **Strings**: send as a single value. Repeating the same field name for scalar fields\n  returns `400` with code `11000`.\n- **Booleans**: only `true` and `false` are accepted (as literal strings, unquoted).\n- **Integers**: decimal notation only; no leading zeros or decimal points (`01`, `1.0` rejected).\n- **Arrays**: repeat the field name (`formats=markdown&formats=links`), or send a JSON\n  array as a single string value (`formats=[\"markdown\",\"links\"]`). If the value starts\n  with `[` but is not valid JSON (for example, the CSS selector `[data-kind]`), it is\n  treated as a regular string element in a single-item array.\n- **Objects** (`headers`, `extract_options`, `json_options`, `params`): send as a JSON\n  object string (`headers={\"Accept-Language\":\"en-US\"}`).\n- **Empty values**: a field sent with an empty value (`include_tags=`) means \"not\n  provided\" — it is dropped before the request is forwarded, exactly as if you had\n  left the field out. Send `include_tags=[]` if you really need an empty array.\n- **Character encoding**: UTF-8 only. A `charset` parameter other than `utf-8` or a\n  body that is not valid UTF-8 after percent-decoding returns `400` with code `11000`.\n\nUnknown fields are accepted and forwarded — the fetch service will reject them with a\nspecific field message if they are not recognized. This matches the JSON behavior.\n\n**Example**:\n\n```\nPOST /v1/extract HTTP/1.1\nContent-Type: application/x-www-form-urlencoded\n\nurl=https%3A%2F%2Fexample.com&formats=markdown&formats=links&only_main_content=false&max_age_ms=0&headers=%7B%22Accept-Language%22%3A%22en-US%22%7D\n```\n\nis equivalent to:\n\n```json\n{\n  \"url\": \"https://example.com\",\n  \"formats\": [\"markdown\", \"links\"],\n  \"only_main_content\": false,\n  \"max_age_ms\": 0,\n  \"headers\": {\"Accept-Language\": \"en-US\"}\n}\n```\n\n## Billing\n\n* Every call to a capability endpoint is billed once it reaches the fetch service.\n  **There is no idempotency key**, so a retry after a timeout can be billed twice —\n  confirm the outcome in your call log before retrying.\n* `credits_used` in the response reports what this call cost:\n  extract costs 1 credit on a cache hit and 1 / 3 / 5 by the strategy used on a miss,\n  **plus 3 when `formats` contains `json`** (4 / 6 / 8) — the JSON surcharge is charged\n  once the page is fetched, whether or not the extraction produced data;\n  template execution costs a flat 5 credits (a successful but empty result still\n  costs 5, a failed execution costs 0); search is billed per result; a scraper costs\n  its catalogue price (`credits`, currently 5; `not_found_credits` when the target does\n  not exist or the result has no content), plus `item_credits` for every item whose\n  details were retrieved when `extract_details` is on — there is no limit on the number\n  of items, so a call with details has no fixed maximum (30 items, 28 details →\n  5 + 28 × 5 = 145).\n* A scraper call with `extract_details: true` starts only when your available credits\n  (balance minus what your own in-flight calls reserve) reach the minimum it requires\n  to start, a start threshold set by flowda: below that it answers `402` / `13003`, or\n  `429` / `13000` when the balance is enough but reserved by your in-flight calls. When\n  flowda cannot complete this check (its credit store is temporarily unavailable) the\n  call answers `503` / `16010` with `Retry-After` instead of running. The threshold is\n  not a price: a call that starts is charged its actual `credits_used`, which may be\n  lower or higher than the threshold.\n* **Failed calls are not billed.** A platform failure — HTTP 200 with\n  `data.success: false`, for example `TARGET_NO_CONTENT` — carries no `credits_used`,\n  so nothing is charged and there is nothing to check in your call log. The one\n  exception is a JSON extraction that came back as a success with `outputs.json: null`:\n  that call succeeded, so it is billed like any other JSON extraction. A failed scraper\n  call answers an error status instead (`502` / `16000`) and is not billed either.\n* Watch is billed **per check**, not per content change: every check the fetch service\n  runs reports its own `credits_used` (1 / 3 / 5 by strategy) whether or not the page\n  changed, and a job without a `webhook_url` is billed exactly the same. Only requests\n  rejected **before** a check runs — invalid arguments, failed authentication, unknown\n  job, paused job, overlapping execution, rate limiting — produce no check and cost\n  nothing. There is no endpoint you have to call for a scheduled check to be counted:\n  the fetch service reports each check to flowda on its own.\n* `GET /v1/templates`, `GET /v1/templates/{template_id}`, `GET /v1/scrapers` and\n  `GET /v1/scrapers/{scraper_id}` are metadata calls: they cost 0 credits but still\n  appear in your call log.\n* Your account receives a fixed number of free credits **every day at 00:00 UTC**.\n  A new account is granted the full amount when it is created, and its first period\n  simply runs until the next 00:00 UTC. `remaining`\n  in `GET /v1/credits/balance` is what is left in the current period; unused\n  credits expire at `period_end_at` and do not roll over. Calls priced *after*\n  the fact (extract, search, scrapers, watch check) may take `remaining` below zero, so the\n  balance can be negative until the next period starts.\n* When the balance is at or below 0, billed calls answer `402` with code `13003`\n  and the headers `Retry-After`, `X-Credits-Remaining` and `X-Credits-Period-End`.\n  Metadata, dictionary, replay, account and watch-management calls are **not**\n  gated: they keep working with an exhausted balance so you can still inspect\n  your account, replay earlier results and pause or delete your jobs.\n* Calls that are still in flight reserve part of the balance until they finish.\n  When the balance is positive but fully reserved by your own in-flight calls, a\n  further billed call answers `429` with code `13000`, a short `Retry-After` and\n  `X-Credits-Remaining`. Nothing is sent to the fetch service and nothing is\n  charged; retry once the earlier calls have finished, or send fewer calls in\n  parallel when the balance is low.\n* With a balance at or below 0 you also **cannot create or resume monitoring jobs**:\n  `POST /v1/watch/jobs` and `POST /v1/watch/jobs/{id}/resume` answer `402` with code\n  `13003`, because both of them start (or restart) scheduled checks that are billed\n  from the next run on. Nothing is created, resumed or sent to the fetch service in\n  that case — a paused job simply stays paused.\n* Billed calls **that actually charge** additionally answer with `X-Credits-Charged`\n  (credits taken by this call), `X-Credits-Remaining` (balance afterwards) and\n  `X-Credits-Period-End` (RFC 3339 instant at which the current period ends). All\n  three are decimal strings with 4 decimals. Free calls, checks the fetch service\n  billed at 0, and Watch checks already accounted for carry **none** of them: an\n  absent `X-Credits-Charged` means \"nothing was charged\", never \"0 credits charged\".\n  The `402` responses keep the header set documented with code `13003`.\n* `render_js` is an internal troubleshooting switch of the fetch service and is\n  **not exposed** — use `advanced_mode` when a page needs rendering.\n* A request that carries your own `headers` never reads the platform's snapshot\n  cache, and the target URL stays marked for 48 hours. Do not send `headers` for\n  private pages you do not want to be re-fetched.\n\n### Credit headers\n\nSix response headers carry the credit state. They are part of the contract: use them\ninstead of calling `GET /v1/credits/balance` after every request.\n\n| Header | Sent on | Format | Meaning |\n| --- | --- | --- | --- |\n| `X-Credits-Charged` | `200` of a billed call that was actually charged | decimal string, 4 decimals (`3.0000`) | Credits taken by this call. Absent means nothing was charged — never \"0 charged\". |\n| `X-Credits-Remaining` | the same `200`; every `402` with code `13003`; the `429` described below | decimal string, 4 decimals (`989.8000`, `0.0000`, `-2.0000`) | Balance after this call. Can be negative after a call that cost more than what was left. |\n| `X-Credits-Period-End` | the same `200`; every `402` with code `13003` | RFC 3339 instant in UTC (`2026-12-02T00:00:00Z`) | When the current period ends. Same instant as `period_end_at` of `GET /v1/credits/balance`. |\n| `Retry-After` | every `402` with code `13003` | integer seconds | Seconds until the current period ends; it counts down as time passes. Billed calls keep failing until then. |\n| `Retry-After` | `429` with code `13000` | integer seconds | A few seconds. Either a rate limit, or — when `X-Credits-Remaining` is also present — the balance is positive but reserved by your own calls that are still in flight. |\n\nHow to use them:\n\n* Show the balance from `X-Credits-Remaining` of the latest response; there is no need\n  to poll the balance endpoint.\n* On `402` / `13003`, stop sending billed calls and resume after `Retry-After` seconds\n  (or at `X-Credits-Period-End`). Retrying earlier always fails.\n* On `429` / `13000` **with** `X-Credits-Remaining`, wait for your in-flight calls to\n  finish (a few seconds) and retry, or lower your parallelism while the balance is low.\n* Free calls (account, balance, dictionaries, replay, watch management) never carry\n  `X-Credits-Charged`.\n\n### Scheduled monitoring checks\n\nScheduled checks of a monitoring job are billed like manual ones: every check that the\nfetch service reports with `credits_used` is charged to the account that owns the job.\nBecause a scheduled check is not a request of yours, there is no response to put the\nheaders on — read the balance from `GET /v1/credits/balance` or from the headers of\nyour next call.\n\nWhen the balance reaches 0 or below, flowda pauses the account's running jobs on its\nown. Such a job shows `status: \"paused\"` with `paused_reason: \"insufficient_credits\"`\n(a job you paused yourself shows `paused_reason: \"user\"`). Paused jobs are **not**\nresumed automatically when new credits arrive: resume them with\n`POST /v1/watch/jobs/{id}/resume`, which requires a positive balance. A check that was\nalready running when the balance ran out may still complete; it is not charged.\n\nWhen an account is disabled, flowda also pauses its running jobs (`paused_reason:\n\"account_disabled\"`), usually within about a minute. Checks that complete after the\naccount is disabled are not charged — this takes effect within about 30 seconds of the\naccount being disabled — and no callback is sent for them: a change event produced in\nthat window is **dropped** and is not delivered after the account is re-enabled. Rarely,\na check whose completion flowda never received may still be charged after the account\nis re-enabled. Callbacks that were already queued before the account was disabled wait\nand are delivered after it is re-enabled. Once the account is re-enabled, flowda resumes\nexactly those jobs. Jobs you had paused yourself stay paused, and so do jobs flowda had\nalready paused for lack of credits (`paused_reason: \"insufficient_credits\"`); a job is\nalso left paused with that reason if the balance is at or below 0 by then.\n\n## Availability\n\nThe whole `/v1/**` surface (capabilities, `GET /v1/account`, this documentation and\neverything under `/v1/watch`) shares a single server-side switch. When the operator\nhas it off, **every** `/v1` route answers `404` with code `11004` — that is a\ndeliberate, uniform state, not a routing mistake. `GET /api/v1/healthz` and\n`GET /api/v1/readyz` stay available either way.\n",
     "title": "flowda Developer API",
     "version": "1.4.0"
   },
@@ -3364,7 +3381,7 @@
     },
     "/v1/replay/{request_id}": {
       "get": {
-        "description": "Returns the original response body of an earlier capability call, byte for byte,\nwithout calling the fetch service again.\n\n* **Free** — a replay is never billed and does not appear in the fetch service's\n  success-rate statistics. It is still recorded in your call log.\n* `data` is the platform's **original** response body, so `data.success` and\n  `data.code` describe the **original** call: `data.success: false` means the\n  call you replayed had failed. The replay itself succeeded.\n* `data.request_id` is the original platform request id — the same value you\n  passed in the path.\n* Only calls that reached the fetch service are retained: authentication,\n  content-type and body-size rejections are not, and answer `404`.\n* A result that is still being archived answers `409` with `Retry-After: 1`;\n  retry after a second. A result that is gone for good answers `410`.\n* Ownership is enforced per account: another account's `request_id` answers\n  `404`, exactly as if it did not exist.\n",
+        "description": "Returns the original response body of an earlier capability call, byte for byte,\nwithout calling the fetch service again. The one exception is a scraper result\n(`X-Replay-Operation: scripts`): its `meta.script_id` (if present) is returned as\n`meta.scraper_id`, matching the live scraper response; every other byte is unchanged.\n\n* **Free** — a replay is never billed and does not appear in the fetch service's\n  success-rate statistics. It is still recorded in your call log.\n* `data` is the platform's **original** response body, so `data.success` and\n  `data.code` describe the **original** call: `data.success: false` means the\n  call you replayed had failed. The replay itself succeeded.\n* `data.request_id` is the original platform request id — the same value you\n  passed in the path.\n* Only calls that reached the fetch service are retained: authentication,\n  content-type and body-size rejections are not, and answer `404`.\n* A result that is still being archived answers `409` with `Retry-After: 1`;\n  retry after a second. A result that is gone for good answers `410`.\n* Ownership is enforced per account: another account's `request_id` answers\n  `404`, exactly as if it did not exist.\n",
         "operationId": "replay",
         "parameters": [
           {
@@ -3480,13 +3497,13 @@
         ]
       }
     },
-    "/v1/scripts": {
+    "/v1/scrapers": {
       "get": {
-        "description": "Lists the scripts that are currently published, ordered by category, then by the\ncatalogue's own order, then by `script_id`. A script returns structured data from\na commerce data source (for example an Amazon product, an Amazon search page with\noptional per-item details, or a Walmart product).\n\n* Free of charge, but the call is still recorded in your call log.\n* Requires the `extract` scope, like the template endpoints.\n* The fetch service's own body nests another `data` inside ours:\n  `data.success`, `data.request_id`, `data.data.scripts`.\n* Prices are listed per script: `credits` on success, `not_found_credits` when the\n  target does not exist (`outputs: null`), and — only for scripts with per-item\n  details — `item_credits` for every item whose details were retrieved.\n  `POST /v1/scripts/{script_id}` reports what a call actually cost in `credits_used`.\n",
-        "operationId": "listScripts",
+        "description": "Lists the scrapers that are currently published, ordered by category, then by the\ncatalogue's own order, then by `scraper_id`. A scraper returns structured data from\na commerce data source (for example an Amazon product, an Amazon search page with\noptional per-item details, an Amazon reviews or seller page, or a Walmart product).\n\n* Free of charge, but the call is still recorded in your call log.\n* Requires the `extract` scope, like the template endpoints.\n* The fetch service's own body nests another `data` inside ours:\n  `data.success`, `data.request_id`, `data.data.scrapers` (each item carries\n  `scraper_id`, `category`, `platform`, `name`, `description`, `credits`,\n  `not_found_credits`, and — for scrapers with per-item details — `item_credits`).\n* Prices are listed per scraper: `credits` on success, `not_found_credits` when the\n  target does not exist or the result has no content (`outputs: null`), and — only\n  for scrapers with per-item details — `item_credits` for every item whose details\n  were retrieved. Failed calls are not billed.\n  `POST /v1/scrapers/{scraper_id}` reports what a call actually cost in `credits_used`.\n",
+        "operationId": "listScrapers",
         "parameters": [
           {
-            "description": "Only list scripts of this category (for example `ecommerce`).",
+            "description": "Only list scrapers of this category (for example `ecommerce`).",
             "in": "query",
             "name": "category",
             "required": false,
@@ -3504,25 +3521,52 @@
                   "code": 0,
                   "data": {
                     "data": {
-                      "scripts": [
+                      "scrapers": [
                         {
                           "category": "ecommerce",
                           "credits": 5,
-                          "description": "Look up an Amazon US product by ASIN or product URL; returns the platform fields as-is, including platform_product_id.",
+                          "description": "Look up an Amazon US product by ASIN; returns the documented product fields, including platform_product_id.",
                           "name": "Amazon product detail",
                           "not_found_credits": 5,
                           "platform": "amazon",
-                          "script_id": "amazon_product_detail"
+                          "scraper_id": "amazon_product_detail"
                         },
                         {
                           "category": "ecommerce",
                           "credits": 5,
-                          "description": "Return product cards from an Amazon US search page URL; with extract_details, each card also carries its product detail.",
+                          "description": "Return Amazon US product cards by keyword; with extract_details, each card also carries its product detail.",
                           "item_credits": 5,
                           "name": "Amazon product search",
                           "not_found_credits": 5,
                           "platform": "amazon",
-                          "script_id": "amazon_search"
+                          "scraper_id": "amazon_search"
+                        },
+                        {
+                          "category": "ecommerce",
+                          "credits": 5,
+                          "description": "Fetch the rating summary and visible reviews of an Amazon US product by ASIN.",
+                          "name": "Amazon product reviews",
+                          "not_found_credits": 5,
+                          "platform": "amazon",
+                          "scraper_id": "amazon_reviews"
+                        },
+                        {
+                          "category": "ecommerce",
+                          "credits": 5,
+                          "description": "Fetch an Amazon US seller's rating, period statistics and buyer feedback by seller ID.",
+                          "name": "Amazon seller feedback",
+                          "not_found_credits": 5,
+                          "platform": "amazon",
+                          "scraper_id": "amazon_seller_feedback"
+                        },
+                        {
+                          "category": "ecommerce",
+                          "credits": 5,
+                          "description": "Look up a Walmart US product by product ID; optional 5-digit zipcode returns the matched region and store.",
+                          "name": "Walmart product detail",
+                          "not_found_credits": 5,
+                          "platform": "walmart",
+                          "scraper_id": "walmart_product"
                         }
                       ]
                     },
@@ -3540,7 +3584,7 @@
                     {
                       "properties": {
                         "data": {
-                          "$ref": "#/components/schemas/ScriptCatalogData"
+                          "$ref": "#/components/schemas/ScraperCatalogData"
                         }
                       },
                       "type": "object"
@@ -3549,7 +3593,7 @@
                 }
               }
             },
-            "description": "The published scripts",
+            "description": "The published scrapers",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -3578,19 +3622,19 @@
             "$ref": "#/components/responses/Error502"
           }
         },
-        "summary": "Script catalogue",
+        "summary": "Scraper catalogue",
         "tags": [
-          "scripts"
+          "scrapers"
         ]
       }
     },
-    "/v1/scripts/{script_id}": {
+    "/v1/scrapers/{scraper_id}": {
       "get": {
-        "description": "Everything needed to call one script: its input schema, a ready-made request\nexample, its prices and how long a call may take.\n\n* Free of charge, but recorded in your call log. Requires the `extract` scope.\n* A script that does not exist and a script that has been withdrawn both answer\n  `404` with code `11004`.\n* `data.data.params_schema` describes the **whole** `POST /v1/scripts/{script_id}`\n  request body; keys outside the schema are rejected. Only US-site links are\n  accepted in this release. Field descriptions inside it are returned as published\n  in the catalogue (currently in Chinese); render them as received.\n* `data.data.timeout_ms` is the longest the fetch service waits for one call,\n  including its own retries and per-item details. flowda waits up to 130 seconds.\n",
-        "operationId": "getScript",
+        "description": "Everything needed to call one scraper: its input schema, a ready-made request\nexample, its prices and its default timeout.\n\n* Free of charge, but recorded in your call log. Requires the `extract` scope.\n* A scraper that does not exist and a scraper that has been withdrawn both answer\n  `404` with code `11004`.\n* `data.data.params_schema` describes the **whole** `POST /v1/scrapers/{scraper_id}`\n  request body; keys outside the schema are rejected. The schema is forwarded as\n  published by the fetch service: the example below is illustrative, and the\n  schema of a scraper can change without notice — read `params_schema` at runtime.\n  Inputs come from `query`, `asin`, `seller_id`, `product_id` (optional `zipcode`)\n  and `timeout_ms` (1000–120000, default 60000); the old `url` and `region` inputs\n  are not accepted.\n* `data.data.timeout_ms` is the default timeout of this scraper; a request may\n  override it with its own `timeout_ms` (1000–120000, default 60000).\n* `data.data.execution.url` is the path to call: `/v1/scrapers/{scraper_id}`.\n",
+        "operationId": "getScraper",
         "parameters": [
           {
-            "$ref": "#/components/parameters/ScriptID"
+            "$ref": "#/components/parameters/ScraperID"
           }
         ],
         "responses": {
@@ -3603,14 +3647,14 @@
                     "data": {
                       "category": "ecommerce",
                       "credits": 5,
-                      "description": "Return product cards from an Amazon US search page URL; with extract_details, each card also carries its product detail.",
+                      "description": "Return Amazon US product cards by keyword; with extract_details, each card also carries its product detail.",
                       "execution": {
                         "headers": {
                           "Authorization": "Bearer <api_key>",
                           "Content-Type": "application/json"
                         },
                         "method": "POST",
-                        "url": "/v1/scripts/amazon_search"
+                        "url": "/v1/scrapers/amazon_search"
                       },
                       "item_credits": 5,
                       "name": "Amazon product search",
@@ -3619,29 +3663,38 @@
                         "additionalProperties": false,
                         "properties": {
                           "extract_details": {
-                            "description": "为 true 时为列表中的每件商品补查详情（同一 ASIN 只查一次，不设数量上限，预算内没完成的挂 null、不收费）",
+                            "default": false,
+                            "description": "When true, every item on the search page gets its product details looked up (each distinct ASIN once, no limit on the number of items; the list fails the whole call if details are still pending when the call's timeout is up, while an individual failed lookup is delivered as null).",
                             "type": "boolean"
                           },
-                          "url": {
-                            "description": "Amazon 美国站搜索结果页链接，如 https://www.amazon.com/s?k=wireless+mouse",
-                            "format": "uri",
-                            "maxLength": 2048,
-                            "pattern": "^https://www\\.amazon\\.com/s\\?",
+                          "query": {
+                            "description": "Search keyword, 1–200 Unicode code points, at least one non-whitespace character, no control characters; leading and trailing spaces are preserved.",
+                            "maxLength": 200,
+                            "minLength": 1,
+                            "pattern": "^[^\\p{Cc}]*[^\\p{Cc}\\p{Z}][^\\p{Cc}]*$",
+                            "preserveWhitespace": true,
                             "type": "string"
+                          },
+                          "timeout_ms": {
+                            "default": 60000,
+                            "description": "Optional whole-call timeout in milliseconds (1000–120000, default 60000); covers the whole request including lookups and conversion.",
+                            "maximum": 120000,
+                            "minimum": 1000,
+                            "type": "integer"
                           }
                         },
                         "required": [
-                          "url"
+                          "query"
                         ],
                         "type": "object"
                       },
                       "platform": "amazon",
                       "request_example": {
                         "extract_details": true,
-                        "url": "https://www.amazon.com/s?k=wireless+mouse"
+                        "query": "wireless mouse"
                       },
-                      "script_id": "amazon_search",
-                      "timeout_ms": 110000
+                      "scraper_id": "amazon_search",
+                      "timeout_ms": 60000
                     },
                     "request_id": "req_20261228_8e2b1c4d5f6a7b90",
                     "success": true
@@ -3657,7 +3710,7 @@
                     {
                       "properties": {
                         "data": {
-                          "$ref": "#/components/schemas/ScriptDetailData"
+                          "$ref": "#/components/schemas/ScraperDetailData"
                         }
                       },
                       "type": "object"
@@ -3666,7 +3719,7 @@
                 }
               }
             },
-            "description": "The script's input schema, example and prices",
+            "description": "The scraper's input schema, example and prices",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -3695,17 +3748,17 @@
             "$ref": "#/components/responses/Error502"
           }
         },
-        "summary": "Script details",
+        "summary": "Scraper details",
         "tags": [
-          "scripts"
+          "scrapers"
         ]
       },
       "post": {
-        "description": "Runs one published script and returns the data source's data. Requires the\n`extract` scope; JSON bodies only.\n\n### Request body\n\nThe body is the script's input, exactly as described by `data.data.params_schema`\nof `GET /v1/scripts/{script_id}`; unknown keys (including `type`) are rejected.\nOnly US-site links are accepted in this release.\n\n| Script | Input |\n| --- | --- |\n| `amazon_product_detail` | `asin` and/or `url` (at least one); `region` (only `US`, only used with `asin` alone) |\n| `amazon_reviews` | `url` of the product |\n| `amazon_seller_feedback` | `url` of the seller page |\n| `walmart_product` | `url` of the product page; optional 5-digit `zipcode` (do not put a zipcode in the `url` — that is rejected) |\n| `amazon_search` | `url` of the search result page; optional `extract_details` |\n\n### Reading the result\n\n* `data.outputs` is the data source's data **as delivered** — its fields are not\n  fixed: read the fields you need by name and ignore the rest.\n* The target does not exist: `data.success` is `true`, `data.outputs` is `null`,\n  and the script's `not_found_credits` are charged.\n* The target side failed: HTTP 200 with `data.success: false` and a `data.code`\n  (`TARGET_ALL_ENGINES_FAILED`, `TARGET_TIMEOUT`, `TARGET_SITE_ERROR` or\n  `UNKNOWN_ERROR`). Not charged.\n* With `extract_details: true` (`amazon_search`, whose `outputs` is the array of\n  product cards) every distinct item on the page is\n  looked up — there is **no limit** on the number of items. Each list item gains a\n  `detail` key holding that item's details, or `null` when they could not be\n  retrieved in time; the rest of the list is unchanged. The call succeeds as soon as\n  the list succeeds. `data.meta.details` summarises the lookups for reference only.\n\n### Billing\n\nCharged the `credits_used` of the response: the script's `credits` on success\n(currently 5), plus `item_credits` (currently 5) for every item whose details were\nretrieved. Example: 30 items, 28 details retrieved → 5 + 28 × 5 = **145**. Items\nwhose details failed, timed out or were skipped are not charged, and neither are the\nfetch service's own retries.\n\nBecause the number of items is not limited, a call with `extract_details: true`\n**starts only when your available credits** (balance minus what your own in-flight\ncalls reserve) **are at least 155** (5 + 30 × 5; the 30 is an operator setting).\nBelow that it answers `402` / `13003` when the balance itself is short, or `429` /\n`13000` when the balance is enough but reserved by your in-flight calls; nothing is\nsent to the data source and nothing is charged. When flowda cannot complete this\ncredit check (its credit store is temporarily unavailable), the call answers `503`\nwith code `16010` and `Retry-After` — again nothing is sent and nothing is charged.\nThe check reads the JSON body whatever its `Content-Type`. A call that starts is\ncharged its actual `credits_used`, which can exceed 155 when more than 30 items were\nenriched — the balance may then go below zero. Calls without `extract_details` only\nneed a positive balance, like `POST /v1/extract`.\n\n### Limits\n\nA call may take up to about 110 seconds (scripts with per-item details); flowda\nwaits up to 130 seconds. When the data source is rate limiting or its daily quota\nis used up, the answer is `429` with code `16003` and the data source's\n`Retry-After`. Results can be fetched again for free with\n`GET /v1/replay/{request_id}` (`data.request_id`).\n",
-        "operationId": "executeScript",
+        "description": "Runs one published scraper and returns the data source's data filtered to the\ndocumented fields. Requires the `extract` scope.\n\n### Request body\n\nThe body is the scraper's input, exactly as described by `data.data.params_schema`\nof `GET /v1/scrapers/{scraper_id}`; unknown keys (including `type`, and the removed\n`url` and `region` inputs) are rejected.\n\n| Field | Scrapers | Type | Required | Description |\n| --- | --- | --- | --- | --- |\n| `asin` | `amazon_product_detail`, `amazon_reviews` | string | **yes** | Amazon product id: exactly 10 ASCII letters or digits, leading zeros kept; sent to the data source in upper case. |\n| `query` | `amazon_search` | string | **yes** | Search keyword: 1–200 Unicode code points, at least one non-whitespace character, no control characters. Leading, trailing and internal spaces are preserved (not trimmed); a whitespace-only string is rejected. |\n| `seller_id` | `amazon_seller_feedback` | string | **yes** | Amazon seller id: 1–64 ASCII letters or digits, case preserved. |\n| `product_id` | `walmart_product` | string | **yes** | Walmart product id: 1–32 ASCII digits, leading zeros kept. |\n| `zipcode` | `walmart_product` | string | no | US ZIP code: exactly 5 ASCII digits, leading zeros kept; when sent, the product is fetched for that ZIP code and the matched region/store is returned. |\n| `extract_details` | `amazon_search` | boolean | no | Default `false`. When `true`, every item on the search page gets its product details looked up (each distinct ASIN once, no limit on the number of items). A lookup that fails or times out on its own before the call's deadline is delivered as `null`; if any lookup is still unfinished when the whole call reaches `timeout_ms`, the whole call fails (`502` / `16000`, not charged). |\n| `timeout_ms` | all | integer | no | Whole-call timeout in milliseconds: 1000–120000, default 60000. Covers the data source call, retries, every detail lookup, result checking and encoding. |\n\nInput is checked strictly against the scraper's schema. Each of the following\nanswers `400` with code `16002` and a `details` line naming the field (for example\n`The request body is invalid(asin).`); nothing is charged:\n\n* a key not declared for this scraper — including `type`, `url` and `region`;\n* a key sent as an explicit `null` — leave the key out instead;\n* the same key twice, at any depth;\n* a missing required field (`Field \"asin\" is required.`);\n* a value that breaks the field's type, pattern, length or range — for example an\n  `asin` that is not 10 ASCII letters/digits, a `query` that is blank or longer\n  than 200 characters, or a `timeout_ms` outside 1000–120000;\n* a string with leading or trailing white space, except `amazon_search.query`\n  which preserves them (a whitespace-only `query` is still rejected).\n\nThe body must be JSON and smaller than 1 MiB: `Content-Type` must be exactly\n`application/json` (a `charset` parameter is fine; `application/jsonx`,\n`application/json-patch+json` and other types are not), and a body of 1 MiB or\nmore is refused. Both answer `400` / `16002` with the reason in `details`\n(`Content-Type must be application/json.` or\n`The request body exceeds the maximum allowed size.`).\n\n### Reading the result\n\nA `200` is always a success (`data.success` is `true`); every failure is reported\nwith an error status (see the responses below).\n\n* `data.outputs` is the data source's data filtered to the documented field list\n  of that scraper (nested objects and arrays are filtered recursively; the fields\n  are listed in the table below). Before delivery the result is checked against\n  the request (for example the product matches the requested ASIN, every search\n  card has an ASIN and a title, a Walmart result matches the requested ZIP code\n  and store); a result that fails the check is not delivered.\n* **Success without content**: `data.outputs` is `null` when the target does not\n  exist, or when the result has nothing in it — a search page without cards\n  (`data.meta.count` is `0`, and no details are looked up), or a product without\n  reviews and without a rating summary (`amazon_reviews`). The scraper's\n  `not_found_credits` are charged. A result that lacks what the scraper requires is\n  a failure, not a success without content: a seller page without any usable\n  figure (no seller name, rating, feedback count, period statistics or feedback)\n  answers `502` / `16000` and is not charged.\n* `data.meta` always carries `scraper_id`, `created_at`, `completed_at`,\n  `response_time_ms`, `snapshot_id` (always `null`: scrapers keep no snapshot) and\n  `result.is_stale`; the list scraper `amazon_search` also carries `count`, the\n  number of list items delivered. With `extract_details: true`, `data.meta.details`\n  summarises the detail lookups (`requested`, `succeeded`, `skipped`, `failed` with\n  `key` / `index` / `code`; `reason` when lookups were skipped).\n* With `extract_details: true` (`amazon_search`, whose `outputs` is the array of\n  product cards) every distinct item on the page is looked up — there is **no\n  limit** on the number of items. Each list item gains a `detail` key holding that\n  item's details (filtered to the `amazon_product_detail` fields below), or `null`\n  when its lookup failed, timed out on its own or returned details that do not\n  match the card; the rest of the list is unchanged. A lookup that fails or times\n  out on its own before the call's deadline only leaves that item's `detail` as\n  `null`. If any lookup is still unfinished (or could not be sent) when the whole\n  call reaches its `timeout_ms`, the whole call fails with `502` / `16000` and is\n  not charged.\n\n### Output fields by scraper\n\nThe following fields are returned in `data.outputs` (objects and arrays are\nfiltered to their documented subfields):\n\n| Scraper | `outputs` fields |\n| --- | --- |\n| `amazon_product_detail` | `marketplace`, `asin`, `parent_asin`, `title`, `brand`, `category_path`, `bsr_category`, `root_bsr_category`, `node_id`, `categories`, `image_url`, `images`, `images_count`, `detail_images`, `aplus_images`, `rating`, `ratings_count`, `review_count`, `seller_count`, `bsr_rank`, `has_video`, `videos`, `video_count`, `downloadable_videos`, `has_aplus`, `off_sale`, `price_minor`, `list_price_minor`, `currency_code`, `seller_id`, `seller_name`, `description`, `features`, `product_details`, `product_information`, `variations`, `child_asin`, `variation_count`, `bought_past_month`, `bought_past_month_count`, `discount`, `coupon`, `coupon_value`, `coupon_type`, `unit_price`, `basis_price`, `prices_breakdown`, `sns_price`, `is_available`, `ships_from`, `seller_display_name`, `is_fba`, `is_amazon`, `is_buybox`, `seller_url`, `max_quantity_available`, `delivery`, `zipcode`, `other_sellers_prices`, `bsr_rank_text`, `subcategory_rank`, `badge`, `amazon_choice`, `origin_url`, `category_id`, `parent_category_id`, `parent_title`, `category_name`, `category_level`, `is_leaf`, `language_code`, `item_weight`, `product_dimensions`, `date_first_available`, `online_date`, `online_days`, `model_number`, `manufacturer`, `department`, `upc`, `isbn10`, `country_of_origin`, `ingredients`, `product_description`, `from_the_brand`, `editorial_reviews`, `about_the_author`, `top_review`, `format`, `sustainability_features`, `climate_pledge_friendly`, `plus_content`, `sponsored`, `store_url`, `has_brand_store`, `brand_store_url`, `customers_say`, `platform_product_id`. |\n| `amazon_reviews` | `asin`, `url`, `page`, `review_count`, `reviews` (`review_id`, `rating`, `title`, `author`, `date`, `verified_purchase`, `body`, `helpful_votes`, `variant`, `url`), `rating`, `rating_count`, `rating_distribution`, `has_more`. |\n| `amazon_search` | A list of product cards with `asin`, `url`, `title`, `truncated_bullet_preview`, `image_url`, `images`, `badge`, `badge_type`, `overall_pick`, `recommendation_reasons`, `tags`, `sponsored`, `rating`, `ratings_count`, `bought_past_month`, `bought_past_month_text`, `top_reviewed_for`, `more_buying_choices`, `another_way_to_buy`, `price`, `list_price`, `currency`, `unit_price`, `unit`, `unit_price_text`, `coupon_percent`, `coupon_price`, `coupon_text`, `discount_prices`, `delivery_texts`, `delivery_date`, `ships_by`, `variation_text`. With `extract_details: true`, each card also carries `detail`: the `amazon_product_detail` fields above, or `null`. |\n| `amazon_seller_feedback` | `seller_id`, `storefront_url`, `marketplace`, `seller_name`, `rating`, `feedback_count`, `positive_percent`, `rating_distribution`, `rating_trend`, `feedbacks` (`reviewer`, `rating`, `date`, `text`, `seller_response`), `business_name`, `business_address`, `about`, `business_status`. |\n| `walmart_product` | `url`, `retailer`, `seller_offers`, `sku`, `product_id`, `upc`, `gtin`, `product_name`, `availability_text`, `is_available`, `breadcrumbs`, `category_ids`, `seller_info`, `seller`, `specifications`, `price_range`, `initial_price`, `discount`, `unit_price`, `unit`, `currency`, `price`, `image_urls`, `main_image`, `available_for_delivery`, `available_for_pickup`, `review_count`, `rating`, `review_tags`, `final_price`, `tags`, `videos`, `model`, `categories`, `breadcrumb_text`, `brand_walmart_url`, `condition`, `is_returnable`, `product_identifiers`, `store_name`, `store_location`, `zip_code`, `store_id`, `matched_store_id`, `matched_store_zip_code`, `zipcode_matched`, `rating_count`, `rating_stars`, `customer_reviews`, `top_reviews`, `related_pages`, `variant_attribute`, `variants`, `brand`, `category_path`, `root_category_url`, `category_url`, `category_name`, `root_category_name`, `description`, `short_description`, `free_returns`, `colors`, `sizes`, `other_attributes`, `nutrition_information`, `promotion_fulltext`, `ingredients`, `ingredients_full`, `seller_offer_request_meta`. |\n\n### Billing\n\nCharged the `credits_used` of the response: the scraper's `credits` on success\n(currently 5) — `not_found_credits` (currently 5) for a success without content —\nplus `item_credits` (currently 5) for every item whose details were retrieved.\nExample: 30 items, 28 details retrieved → 5 + 28 × 5 = **145**. Items whose details\nfailed, timed out or were skipped are not charged, and neither are the fetch\nservice's own retries. A failed call (`502` / `16000`, see below) is not charged.\n\nBecause the number of items is not limited, a call with `extract_details: true`\n**starts only when your available credits** (balance minus what your own in-flight\ncalls reserve) **reach the minimum it requires to start** (a start threshold set by\nflowda). Below that it answers `402` / `13003` when the balance itself is short, or\n`429` / `13000` when the balance is enough but reserved by your in-flight calls;\nnothing is sent to the data source and nothing is charged. When flowda cannot\ncomplete this credit check (its credit store is temporarily unavailable), the call\nanswers `503` with code `16010` and `Retry-After` — again nothing is sent and\nnothing is charged. The check reads the JSON body whatever its `Content-Type`, and\nit runs before the input is validated: a call with `extract_details: true` and an\ninvalid `query` (for example a blank string) can get one of these answers instead\nof `400`, and is not charged either way. A call that starts is charged its actual\n`credits_used`, which can exceed the start threshold when many items were enriched\n— the balance may then go below zero. Calls without `extract_details` only need a\npositive balance, like `POST /v1/extract`.\n\n### Limits and failures\n\nOne call has one budget, set by the request's `timeout_ms` (1000–120000, default\n60000) — the default returned by `GET /v1/scrapers/{scraper_id}`. It covers the\nlist **and** every lookup. flowda waits up to 130 seconds, so the data source's own\nlimit is always reached first.\n\n* Any failure on the data source side answers `502` with code `16000`, without\n  `details` and without `Retry-After`, and is not charged: the data source failed,\n  was rate limiting or out of quota, returned a result that fails the pre-delivery\n  check, or the call ran out of its budget — including lookups still pending when\n  the timeout is up. Retry later.\n* A lookup that fails or times out on its own before the budget runs out only\n  leaves that item's `detail` as `null`.\n* The data source never answers `429`; a `429` with code `13000` is flowda's own\n  (your key's rate limit, or the start threshold above).\n\nResults can be fetched again for free with `GET /v1/replay/{request_id}`\n(`data.request_id`).\n",
+        "operationId": "executeScraper",
         "parameters": [
           {
-            "$ref": "#/components/parameters/ScriptID"
+            "$ref": "#/components/parameters/ScraperID"
           }
         ],
         "requestBody": {
@@ -3715,27 +3768,38 @@
                 "amazonProductDetail": {
                   "summary": "amazon_product_detail — product detail by ASIN",
                   "value": {
-                    "asin": "B0CQP17FZW",
-                    "region": "US"
+                    "asin": "B0CQP17FZW"
+                  }
+                },
+                "amazonReviews": {
+                  "summary": "amazon_reviews — product reviews by ASIN",
+                  "value": {
+                    "asin": "B09P1DV7D8"
                   }
                 },
                 "amazonSearch": {
                   "summary": "amazon_search — with per-item details",
                   "value": {
                     "extract_details": true,
-                    "url": "https://www.amazon.com/s?k=wireless+mouse"
+                    "query": "wireless mouse"
+                  }
+                },
+                "amazonSellerFeedback": {
+                  "summary": "amazon_seller_feedback — seller feedback by seller ID",
+                  "value": {
+                    "seller_id": "A1COZCA2VNKWO8"
                   }
                 },
                 "walmartProduct": {
                   "summary": "walmart_product — with a 5-digit ZIP code",
                   "value": {
-                    "url": "https://www.walmart.com/ip/189797385",
+                    "product_id": "189797385",
                     "zipcode": "12303"
                   }
                 }
               },
               "schema": {
-                "$ref": "#/components/schemas/ScriptExecuteRequest"
+                "$ref": "#/components/schemas/ScraperExecuteRequest"
               }
             }
           },
@@ -3755,12 +3819,17 @@
                         "meta": {
                           "completed_at": "2026-12-25T02:00:03Z",
                           "created_at": "2026-12-25T02:00:00Z",
-                          "is_stale": false,
                           "response_time_ms": 3120,
-                          "script_id": "amazon_product_detail",
-                          "synced_at": "2026-12-25T02:00:00Z"
+                          "result": {
+                            "is_stale": false
+                          },
+                          "scraper_id": "amazon_product_detail",
+                          "snapshot_id": null
                         },
                         "outputs": {
+                          "asin": "B0CQP17FZW",
+                          "currency_code": "USD",
+                          "marketplace": "US",
                           "platform_product_id": "B0CQP17FZW",
                           "title": "Example product"
                         },
@@ -3772,18 +3841,19 @@
                     }
                   },
                   "enriched": {
-                    "summary": "Search with per-item details (30 items, 28 details → 145 credits)",
+                    "summary": "Search with per-item details (30 items, 28 details → 145 credits; list shortened to two items)",
                     "value": {
                       "code": 0,
                       "data": {
                         "credits_used": 145,
                         "meta": {
-                          "completed_at": "2026-12-28T02:01:40Z",
+                          "completed_at": "2026-12-28T02:00:48Z",
+                          "count": 30,
                           "created_at": "2026-12-28T02:00:00Z",
                           "details": {
                             "failed": [
                               {
-                                "code": "TARGET_TIMEOUT",
+                                "code": "INTERNAL_ERROR",
                                 "key": "B0FC2GH8Z4"
                               },
                               {
@@ -3795,23 +3865,33 @@
                             "skipped": 0,
                             "succeeded": 28
                           },
-                          "is_stale": false,
-                          "response_time_ms": 100000,
-                          "script_id": "amazon_search",
-                          "synced_at": "2026-12-28T02:00:00Z"
+                          "response_time_ms": 48000,
+                          "result": {
+                            "is_stale": false
+                          },
+                          "scraper_id": "amazon_search",
+                          "snapshot_id": null
                         },
                         "outputs": [
                           {
                             "asin": "B0FC2GH8Z3",
+                            "currency": "USD",
                             "detail": {
+                              "asin": "B0FC2GH8Z3",
+                              "currency_code": "USD",
                               "platform_product_id": "B0FC2GH8Z3",
                               "title": "Wireless mouse"
                             },
+                            "price": 19.99,
+                            "rating": 4.5,
+                            "ratings_count": 120,
                             "title": "Wireless mouse"
                           },
                           {
                             "asin": "B0FC2GH8Z4",
+                            "currency": "USD",
                             "detail": null,
+                            "price": 9.99,
                             "title": "Mouse pad"
                           }
                         ],
@@ -3820,6 +3900,31 @@
                       },
                       "message": "success",
                       "request_id": "req_1f2e3d4c5b6a7980"
+                    }
+                  },
+                  "noContent": {
+                    "summary": "Search page without cards (not_found_credits charged, no details looked up)",
+                    "value": {
+                      "code": 0,
+                      "data": {
+                        "credits_used": 5,
+                        "meta": {
+                          "completed_at": "2026-12-28T04:00:02Z",
+                          "count": 0,
+                          "created_at": "2026-12-28T04:00:00Z",
+                          "response_time_ms": 2400,
+                          "result": {
+                            "is_stale": false
+                          },
+                          "scraper_id": "amazon_search",
+                          "snapshot_id": null
+                        },
+                        "outputs": null,
+                        "request_id": "req_20261228_2c3d4e5f60718293",
+                        "success": true
+                      },
+                      "message": "success",
+                      "request_id": "req_3b4c5d6e7f8091a2"
                     }
                   },
                   "notFound": {
@@ -3831,10 +3936,12 @@
                         "meta": {
                           "completed_at": "2026-12-28T03:00:02Z",
                           "created_at": "2026-12-28T03:00:00Z",
-                          "is_stale": null,
                           "response_time_ms": 2100,
-                          "script_id": "amazon_product_detail",
-                          "synced_at": null
+                          "result": {
+                            "is_stale": null
+                          },
+                          "scraper_id": "amazon_product_detail",
+                          "snapshot_id": null
                         },
                         "outputs": null,
                         "request_id": "req_20261228_1b2c3d4e5f607182",
@@ -3842,20 +3949,6 @@
                       },
                       "message": "success",
                       "request_id": "req_2a3b4c5d6e7f8091"
-                    }
-                  },
-                  "targetFailed": {
-                    "summary": "Target side failed (not charged)",
-                    "value": {
-                      "code": 0,
-                      "data": {
-                        "code": "TARGET_SITE_ERROR",
-                        "message": "The target site returned an error.",
-                        "request_id": "req_20261228_2c3d4e5f60718293",
-                        "success": false
-                      },
-                      "message": "success",
-                      "request_id": "req_3b4c5d6e7f8091a2"
                     }
                   }
                 },
@@ -3867,14 +3960,7 @@
                     {
                       "properties": {
                         "data": {
-                          "oneOf": [
-                            {
-                              "$ref": "#/components/schemas/ScriptData"
-                            },
-                            {
-                              "$ref": "#/components/schemas/PlatformFailure"
-                            }
-                          ]
+                          "$ref": "#/components/schemas/ScraperData"
                         }
                       },
                       "type": "object"
@@ -3883,7 +3969,7 @@
                 }
               }
             },
-            "description": "Script result, possibly a target-side failure in `data`",
+            "description": "Scraper result: a success, or a success without content (`outputs: null`)",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/NoStore"
@@ -3894,7 +3980,60 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/Error400"
+            "content": {
+              "application/json": {
+                "examples": {
+                  "content-type": {
+                    "summary": "Code 16002 — the body is not sent as application/json",
+                    "value": {
+                      "code": 16002,
+                      "details": [
+                        "Content-Type must be application/json."
+                      ],
+                      "message": "the request was rejected, see details",
+                      "request_id": "req_6a99053110d62d17"
+                    }
+                  },
+                  "invalid-field": {
+                    "summary": "Code 16002 — a field is invalid (explicit null, duplicate key, wrong type or pattern …)",
+                    "value": {
+                      "code": 16002,
+                      "details": [
+                        "The request body is invalid(asin)."
+                      ],
+                      "message": "the request was rejected, see details",
+                      "request_id": "req_6a99053110d62d17"
+                    }
+                  },
+                  "invalid-value": {
+                    "summary": "Code 16002 — a value is outside its allowed range or pattern (for example product_id, zipcode or timeout_ms)",
+                    "value": {
+                      "code": 16002,
+                      "details": [
+                        "The request body is invalid(product_id)."
+                      ],
+                      "message": "the request was rejected, see details",
+                      "request_id": "req_6a99053110d62d17"
+                    }
+                  },
+                  "too-large": {
+                    "summary": "Code 16002 — the body is 1 MiB or larger",
+                    "value": {
+                      "code": 16002,
+                      "details": [
+                        "The request body exceeds the maximum allowed size."
+                      ],
+                      "message": "the request was rejected, see details",
+                      "request_id": "req_6a99053110d62d17"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The request was rejected before the data source was called; nothing was charged.\n\n* `16002` — the fetch service rejected the body: a field breaks the scraper's\n  `params_schema` or the strict input rules (`details` names the field), the\n  `Content-Type` is not `application/json`, or the body is 1 MiB or larger.\n  Unknown fields — including `type`, `url` and `region` — are rejected too.\n* `11000` — flowda's own validation rejected the request.\n"
           },
           "401": {
             "$ref": "#/components/responses/Error401"
@@ -3908,7 +4047,7 @@
                     "value": {
                       "code": 13003,
                       "details": [
-                        "This call needs at least 155 available credits to start and the remaining balance is 100.0000.",
+                        "The minimum available credits required to start this call with extract_details is higher than the available balance; the remaining balance is 100.0000.",
                         "Only this call with extract_details was refused; calls without extract_details are not affected."
                       ],
                       "message": "insufficient credits",
@@ -3933,7 +4072,7 @@
                 }
               }
             },
-            "description": "The account has no credits left (`13003`), or — with `extract_details: true` —\nthe balance is below the 155-credit start threshold. Nothing was sent to the data\nsource and nothing was charged. The headers are those of the free-credit `402`.\n",
+            "description": "The account has no credits left (`13003`), or — with `extract_details: true` —\nthe balance is below the minimum available credits the call requires to start.\nNothing was sent to the data source and nothing was charged. The headers are those\nof the free-credit `402`.\n",
             "headers": {
               "Retry-After": {
                 "description": "Seconds until the current period ends (code `13003` only).",
@@ -3971,17 +4110,17 @@
                 }
               }
             },
-            "description": "The script does not exist or has been withdrawn (code `11004`)"
+            "description": "The scraper does not exist or has been withdrawn (code `11004`)"
           },
           "429": {
             "content": {
               "application/json": {
                 "examples": {
-                  "data-source-rate-limited": {
-                    "summary": "Code 16003 — the data source is rate limiting or out of daily quota",
+                  "rate-limited": {
+                    "summary": "Code 13000 — rate limited by us",
                     "value": {
-                      "code": 16003,
-                      "message": "the fetch service is rate limiting, please retry later",
+                      "code": 13000,
+                      "message": "too many requests",
                       "request_id": "req_6a99053110d62d17"
                     }
                   },
@@ -4003,7 +4142,7 @@
                 }
               }
             },
-            "description": "Too many requests — back off for `Retry-After` seconds. Nothing was charged.\n\n* `13000` — rate limited by us, or (with `X-Credits-Remaining`) the balance is\n  reserved by your own calls that are still in flight.\n* `16003` — the data source is rate limiting, or its daily quota is used up;\n  `Retry-After` is the data source's own value (up to the next 00:00 UTC for an\n  exhausted quota).\n",
+            "description": "Too many requests — back off for `Retry-After` seconds. Nothing was sent to the\ndata source and nothing was charged. The data source itself never answers `429`\nfor scrapers; this is flowda's code `13000`: your key's rate limit, or (with\n`X-Credits-Remaining`) the balance is reserved by your own calls that are still in\nflight.\n",
             "headers": {
               "Retry-After": {
                 "description": "Seconds to wait before retrying.",
@@ -4017,7 +4156,19 @@
             "$ref": "#/components/responses/Error500"
           },
           "502": {
-            "$ref": "#/components/responses/Error502"
+            "content": {
+              "application/json": {
+                "example": {
+                  "code": 16000,
+                  "message": "the fetch service failed, please retry later",
+                  "request_id": "req_6a99053110d62d17"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "The call failed on the data source side; nothing was charged — retry later.\nCode `16000`, with no `details` and no `Retry-After`. It covers any failure of\nthe data source (including its rate limiting and daily quota), a result that\nfails the scraper's pre-delivery check, and a call that ran out of its budget\n(`timeout_ms`, default 60 seconds; with `extract_details: true`, lookups still\npending when it is up).\n"
           },
           "503": {
             "content": {
@@ -4045,7 +4196,7 @@
                 }
               }
             },
-            "description": "Retry later; nothing was sent to the data source and nothing was charged.\n\n* `16005` — the fetch service is unreachable.\n* `16010` — a call with `extract_details: true` could not be checked against the\n  155-credit start threshold because the credit store of flowda is temporarily\n  unavailable; honour `Retry-After`.\n",
+            "description": "Retry later; nothing was sent to the data source and nothing was charged.\n\n* `16005` — the fetch service is unreachable.\n* `16010` — a call with `extract_details: true` could not be checked against the\n  start threshold (the minimum available credits it requires) because the credit\n  store of flowda is temporarily unavailable; honour `Retry-After`.\n",
             "headers": {
               "Retry-After": {
                 "description": "Seconds to wait before retrying (code `16010`).",
@@ -4059,9 +4210,9 @@
             "$ref": "#/components/responses/Error504"
           }
         },
-        "summary": "Run a script",
+        "summary": "Run a scraper",
         "tags": [
-          "scripts"
+          "scrapers"
         ]
       }
     },
@@ -5814,8 +5965,8 @@
       "name": "template"
     },
     {
-      "description": "Run published data scripts (Amazon, Walmart) and read their catalogue",
-      "name": "scripts"
+      "description": "Run published data scrapers (Amazon, Walmart) and read their catalogue",
+      "name": "scrapers"
     },
     {
       "description": "Search the web, optionally extracting each result",

@@ -7,7 +7,7 @@ Two layers can fail, and you must check both:
    `request_id`, and `details` for the codes marked below.
 2. **The fetch platform** — HTTP 200, outer `code: 0`, but `data.success: false` with a
    platform `code` (`TARGET_…`, `UNKNOWN_ERROR`, …). This is a failure, not a
-   successful fetch.
+   successful fetch. (Templates never fail this way: a failed run is 502 / `16000`.)
 
 A 2xx capability response **without** `data.success` is also treated as a failure by
 the MCP layer: that shape means a proxy, a misrouted base URL or a dropped body.
@@ -30,10 +30,10 @@ Only `flowda_account` and the three dictionaries legitimately omit the field.
 | `13002` | 402 | Daily quota exhausted | Stop for the day; the quota resets at UTC midnight. `details` shows the limit | No — not until the next UTC day |
 | `13003` | 402 | Credits exhausted — or, for a template run with `extract_details`, the available credits are below its start threshold | Tell the user; `details` gives the balance and when the period ends (`X-Credits-Period-End`). Below the start threshold, `details` says only this run with `extract_details` was refused: calls without `extract_details` are not affected, so the same run without it may still go through | No — nothing ran |
 | `14000` | 500 | Storage unavailable | Report it; contact flowda if it persists | Transient, but never blind |
-| `16000` | 502 | The fetch service failed | Report it with the `request_id` | Transient, but never blind |
+| `16000` | 502 | The fetch service failed. For a template run it is every data-source failure (also its rate limit or quota), a result that failed the template's check, and a run that reached its `timeout_ms` — with `extract_details`, also lookups still pending at that deadline; no `details`, no `Retry-After`, and not charged | Report it with the `request_id`. A template run can be offered again later as a new billed run (state the cost again); with `extract_details`, a larger `timeout_ms` (up to 120000) or no details makes it likelier to finish | Transient, but never blind |
 | `16001` | 504 | The fetch service did not answer in time | Report it; the fetch may already have run and been billed | No blind retry |
-| `16002` | 400 | The fetch service rejected the request | Fix what `details` names. For extract: `EXTRACTION_SELECTION_EMPTY` (`exclude_tags` removed all body text) or `EXTRACTION_OUTPUT_TOO_LARGE` (reduce `formats`); for `formats: ["json"]` also `JSON_OPTIONS_MISSING` (`json_options` omitted, or neither `schema` nor `prompt` had content) and `JSON_SCHEMA_INVALID` (the schema was rejected — the message names the position). For templates: the input does not fit the template's `params_schema` — `details` names the field, for example `The request body is invalid(url).` for a non-US link or a ZIP code inside a Walmart URL | No — fix the request |
-| `16003` | 429 | The fetch service is rate limiting | Reduce concurrency and back off. The fetch may have been attempted, so confirm before retrying a billed call | Transient, but never blind |
+| `16002` | 400 | The fetch service rejected the request | Fix what `details` names. For extract: `EXTRACTION_SELECTION_EMPTY` (`exclude_tags` removed all body text) or `EXTRACTION_OUTPUT_TOO_LARGE` (reduce `formats`); for `formats: ["json"]` also `JSON_OPTIONS_MISSING` (`json_options` omitted, or neither `schema` nor `prompt` had content) and `JSON_SCHEMA_INVALID` (the schema was rejected — the message names the position). For templates: the input does not fit the template's `params_schema` — `details` names the field, for example `The request body is invalid(asin).`; the removed `url` and `region` inputs, `type`, an explicit `null` and a duplicate key are rejected the same way | No — fix the request |
+| `16003` | 429 | The fetch service is rate limiting (not on template runs: there it is 502 / `16000`) | Reduce concurrency and back off. The fetch may have been attempted, so confirm before retrying a billed call | Transient, but never blind |
 | `16004` | 402 | The fetch service has no credits left | Contact flowda to top up; retrying cannot help | No |
 | `16005` | 503 | The fetch service is unreachable | Report it with the `request_id` | Transient, but never blind |
 | `16006` | 400 | `webhook_url` rejected | Fix the URL: it must be a public host on port 80 or 443 (production requires https); `details` explains. Or omit `webhook_url` and poll instead. See [watch-lifecycle.md](watch-lifecycle.md) | No |
@@ -92,16 +92,18 @@ warning, and never present it as a failed fetch or retry it as one. The two real
 `json` in `formats` is rejected the same way — `16002`, with
 `The request body is invalid(body.json_options)` in `details`, and nothing is fetched or billed.
 
-**template**: `TARGET_ALL_ENGINES_FAILED`, `TARGET_TIMEOUT`, `TARGET_SITE_ERROR`,
-`UNKNOWN_ERROR` (also used when the result failed the template's own check before
-delivery). None of them is billed. A product or seller that does not exist is **not**
-one of these: it is a success with `outputs: null`, billed at the template's
-`not_found_credits`. With `extract_details`, an item whose details are missing does not
-fail the run either: its `detail` is `null` and `data.meta.details.failed[]` names a
-code per item (a `TARGET_*` code, `TARGET_NOT_FOUND`, `ITEM_KEY_MISSING`,
-`ATTACH_CONFLICT` or `RATE_LIMITED`) — report those as missing details, not as errors.
-For templates a 429 `16003` means the data source is rate limiting or out of its daily
-quota; `Retry-After` is its own value and nothing was charged.
+**template**: none. A template run never answers HTTP 200 with `data.success: false`:
+a failure of the data source (including its rate limit or daily quota), a result that
+fails the template's check before delivery, and a run that reaches its `timeout_ms`
+all answer 502 / `16000` without `details`, and none of them is billed. A target that
+does not exist, or a result with nothing in it, is **not** a failure: it is a success
+with `outputs: null`, billed at the template's `not_found_credits`. With
+`extract_details`, an item whose lookup failed or timed out on its own before the run's
+deadline does not fail the run either: its `detail` is `null` and
+`data.meta.details.failed[]` names a code per item (`INTERNAL_ERROR`,
+`TARGET_NOT_FOUND`, `TARGET_TIMEOUT`, `ITEM_KEY_MISSING` or `ATTACH_CONFLICT`) — report
+those as missing details, not as errors. But if lookups are still pending when the run
+reaches its `timeout_ms`, the whole run fails with 502 / `16000`, uncharged.
 
 **map**: `INVALID_REQUEST`, `INVALID_API_KEY`, `INSUFFICIENT_CREDITS`,
 `RATE_LIMITED`, `INTERNAL_ERROR`, `TARGET_ALL_ENGINES_FAILED`, `TARGET_TIMEOUT`,
@@ -151,9 +153,9 @@ Examples:
 > retried — the refused call did not run.
 
 > The request was rejected before running (`16002`): "The request body is
-> invalid(url)." — `walmart_product` takes a `https://www.walmart.com/` product URL
-> without a ZIP code in it; pass the ZIP code as `zipcode`. Nothing ran and nothing was
-> charged, so fix the `url` and call again.
+> invalid(url)." — `walmart_product` no longer takes a link: send the digits at the end
+> of the `/ip/…` URL as `product_id` (a string) and the ZIP code as `zipcode`. Nothing
+> ran and nothing was charged, so fix the input and call again.
 
 > The JSON extraction of `https://example.com/products/widget` found nothing
 > (`json_extraction_failed`). The API reports that as a success: the page was fetched,
