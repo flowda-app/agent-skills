@@ -149,8 +149,8 @@ claude plugin eval . --trust-plugin --ablation none --mocks off
 
 The suite lives in `evals/` (one directory per case, `case.yaml` + LLM grader) and
 covers routing, platform-failure reporting, no-retry-after-timeout, monitoring
-confirmation, search dictionaries, `request_id` quoting, the template flow and map
-routing. Cases need `FLOWDA_API_KEY` and `--allow-real-servers` when they call the
+confirmation, search dictionaries, `request_id` quoting, the template flow, a failed
+template run and map routing. Cases need `FLOWDA_API_KEY` and `--allow-real-servers` when they call the
 live MCP server; schema-only validation is possible with `--max-cost-usd 0`.
 Results land in `evals/results/`. Details and the full command in
 [evals/README.md](evals/README.md).

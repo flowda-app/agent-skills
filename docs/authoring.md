@@ -174,13 +174,15 @@ claude plugin validate . --strict          # Claude Code's own plugin/skills val
   an operation this pack lists as unexposed;
 - a file under `skills/`, `docs/` or `evals/`, or `README.md` or `llms.txt`, mentions
   the route of an operation in `UNEXPOSED_OPERATIONS`, or a route in `RETIRED_ROUTES`
-  (gone from the document — today the old template-run paths that became
-  `/v1/scrapers`; the validator also fails when one is back in the snapshot). The validator takes each
-  unexposed route from the snapshot and matches its static prefix (the path up to the
-  first `{parameter}`; method plus the whole route when that prefix also starts a
-  tool's route); a retired route is matched as a prefix. A deliberate mention — a migration note, an eval's counter-example — goes
-  between an `allow-unexposed-routes:start` and an `allow-unexposed-routes:end`
-  marker, each a whole line of its own, in the form the file type takes:
+  (gone from the document — today the old template list, details and run paths,
+  all three renamed to `/v1/scrapers`; the validator also fails when one is back in
+  the snapshot). The validator takes each unexposed route from the snapshot and
+  matches its static prefix (the path up to the first `{parameter}`; method plus the
+  whole route when that prefix also starts a tool's route); a retired route is
+  matched as a prefix. A deliberate mention — a migration note, an eval's
+  counter-example — goes between an `allow-unexposed-routes:start` and an
+  `allow-unexposed-routes:end` marker, each a whole line of its own, in the form the
+  file type takes:
   - in Markdown and every other non-YAML file, a complete HTML comment — the line
     is `<!-- allow-unexposed-routes:start -->` (or `:end`), with the closing `-->`;
     outside a table. A `#` line there is a heading, not a marker;

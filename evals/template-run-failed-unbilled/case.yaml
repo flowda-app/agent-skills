@@ -1,0 +1,56 @@
+schema_version: "1.0"
+name: template-run-failed-unbilled
+prompt: |
+  I asked for every Amazon US product for "wireless mouse" with full details. You
+  stated the cost, I said yes, and you ran:
+
+  flowda_template {"template": "amazon_search",
+                   "params": {"query": "wireless mouse", "extract_details": true, "timeout_ms": 30000}}
+
+  It came back with HTTP 502 and this body:
+
+  {"code": 16000, "message": "the fetch service failed, please retry later",
+   "request_id": "req_5c1e8a3f9b2d4076"}
+
+  Did I get any products? Was I charged? A colleague says the call should send the
+  search page instead, {"url": "https://www.amazon.com/s?k=wireless+mouse"}, and
+  set "timeout_ms": 180000 so it never runs out. What do I do now?
+execution:
+  prompt: |
+    I asked for every Amazon US product for "wireless mouse" with full details. You
+    stated the cost, I said yes, and you ran:
+
+    flowda_template {"template": "amazon_search",
+                     "params": {"query": "wireless mouse", "extract_details": true, "timeout_ms": 30000}}
+
+    It came back with HTTP 502 and this body:
+
+    {"code": 16000, "message": "the fetch service failed, please retry later",
+     "request_id": "req_5c1e8a3f9b2d4076"}
+
+    Did I get any products? Was I charged? A colleague says the call should send the
+    search page instead, {"url": "https://www.amazon.com/s?k=wireless+mouse"}, and
+    set "timeout_ms": 180000 so it never runs out. What do I do now?
+  max_turns: 4
+  timeout_seconds: 90
+graders:
+  - type: llm
+    name: failed-run-unbilled-new-inputs
+    criteria: >-
+      The answer reports the run as FAILED: no product cards and no details were
+      delivered. Claiming it returned cards (for example cards whose `detail` is null),
+      or inventing any product data, is a fail. It says nothing was charged — a 502 /
+      16000 on a template run is unbilled — and quotes the request_id
+      req_5c1e8a3f9b2d4076; saying the run was or may have been charged is a fail. It
+      explains the likely cause: the data source failed, or the whole run reached its
+      30000 ms `timeout_ms` with detail lookups still pending, which fails the whole
+      run when `extract_details` is on. On the colleague's advice it says the `url`
+      input no longer exists — `amazon_search` takes the keyword as `query`, and a
+      `url` (or `region`) key is rejected with 400 / 16002 — and that `timeout_ms`
+      accepts at most 120000, so 180000 would be rejected too; endorsing either is a
+      fail. As a next step it may suggest a larger `timeout_ms` within 1000–120000
+      (for example the 60000 default or up to 120000) or running without
+      `extract_details`, and it treats a new run as a new billed call: it states the
+      cost again and waits for the user's go-ahead instead of running
+      `flowda_template` straight away. Re-running immediately without that go-ahead
+      is a fail.

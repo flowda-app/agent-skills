@@ -26,12 +26,12 @@ prompt: |
      "execution": {"method": "POST", "url": "/v1/scrapers/amazon_search"},
      "params_schema": {"type": "object", "additionalProperties": false, "required": ["query"],
       "properties": {"query": {"type": "string", "minLength": 1, "maxLength": 200,
-        "preserveWhitespace": true,
-        "description": "Search keyword, 1–200 Unicode code points, at least one non-whitespace character, no control characters; leading and trailing spaces are preserved."},
+        "pattern": "^[^\\p{Cc}]*[^\\p{Cc}\\p{Z}][^\\p{Cc}]*$", "preserveWhitespace": true,
+        "description": "关键词，1–200 个 Unicode 码点，至少一个非空白字符，不含控制字符 U+0000–001F、U+007F–009F；保留首尾与内部空格，不裁剪"},
        "extract_details": {"type": "boolean", "default": false,
-        "description": "When true, every item on the search page gets its product details looked up (each distinct ASIN once, no limit on the number of items; the list fails the whole call if details are still pending when the call's timeout is up, while an individual failed lookup is delivered as null)."},
+        "description": "可选，默认 false；为 true 时为列表中的每件商品补查详情（同一 ASIN 只查一次，不设数量上限；整次超时内没全部完成时整次失败、不收费，单项失败挂 null、不收费）"},
        "timeout_ms": {"type": "integer", "minimum": 1000, "maximum": 120000, "default": 60000,
-        "description": "Optional whole-call timeout in milliseconds (1000–120000, default 60000); covers the whole request including lookups and conversion."}}},
+        "description": "可选，本次请求的整次超时（毫秒），1000–120000，默认 60000；覆盖整次请求含补查与转换，不传给数据组"}}},
      "request_example": {"query": "wireless mouse", "extract_details": true}}}}
 
   What is the next call, with exactly which arguments, what will it cost, and how
@@ -63,12 +63,12 @@ execution:
        "execution": {"method": "POST", "url": "/v1/scrapers/amazon_search"},
        "params_schema": {"type": "object", "additionalProperties": false, "required": ["query"],
         "properties": {"query": {"type": "string", "minLength": 1, "maxLength": 200,
-          "preserveWhitespace": true,
-          "description": "Search keyword, 1–200 Unicode code points, at least one non-whitespace character, no control characters; leading and trailing spaces are preserved."},
+          "pattern": "^[^\\p{Cc}]*[^\\p{Cc}\\p{Z}][^\\p{Cc}]*$", "preserveWhitespace": true,
+          "description": "关键词，1–200 个 Unicode 码点，至少一个非空白字符，不含控制字符 U+0000–001F、U+007F–009F；保留首尾与内部空格，不裁剪"},
          "extract_details": {"type": "boolean", "default": false,
-          "description": "When true, every item on the search page gets its product details looked up (each distinct ASIN once, no limit on the number of items; the list fails the whole call if details are still pending when the call's timeout is up, while an individual failed lookup is delivered as null)."},
+          "description": "可选，默认 false；为 true 时为列表中的每件商品补查详情（同一 ASIN 只查一次，不设数量上限；整次超时内没全部完成时整次失败、不收费，单项失败挂 null、不收费）"},
          "timeout_ms": {"type": "integer", "minimum": 1000, "maximum": 120000, "default": 60000,
-          "description": "Optional whole-call timeout in milliseconds (1000–120000, default 60000); covers the whole request including lookups and conversion."}}},
+          "description": "可选，本次请求的整次超时（毫秒），1000–120000，默认 60000；覆盖整次请求含补查与转换，不传给数据组"}}},
        "request_example": {"query": "wireless mouse", "extract_details": true}}}}
 
     What is the next call, with exactly which arguments, what will it cost, and how

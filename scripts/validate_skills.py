@@ -8,12 +8,15 @@ Checks, in order:
 4. relative links resolve and capability skills stay self-contained;
 5. ``skills/flowda/references/params/`` is exactly what the generator produces;
 6. ``scripts/tool_map.py`` and ``spec/openapi.snapshot.json`` agree — every
-   snapshot operation is either a tool or listed in ``UNEXPOSED_OPERATIONS`` —
-   and (when a ``flowda-mcp-service`` checkout is next to this repository) agree
-   with its ``internal/contract/operations.go``;
+   snapshot operation is either a tool or listed in ``UNEXPOSED_OPERATIONS``, and
+   no route in ``RETIRED_ROUTES`` is back in the snapshot — and (when a
+   ``flowda-mcp-service`` checkout is next to this repository) agree with its
+   ``internal/contract/operations.go``;
 7. no file in ``skills/``, ``docs/``, ``evals/``, ``README.md`` or ``llms.txt``
-   mentions the route of an operation in ``UNEXPOSED_OPERATIONS``, except inside an
-   ``allow-unexposed-routes`` block, and every such block's markers are well formed;
+   mentions the route of an operation in ``UNEXPOSED_OPERATIONS`` or a retired
+   route in ``RETIRED_ROUTES`` (such as the old ``/v1/scripts`` paths), except
+   inside an ``allow-unexposed-routes`` block, and every such block's markers are
+   well formed;
 8. plugin manifests and eval case files are present and well formed.
 
 Run it before every release:
@@ -59,8 +62,9 @@ EXPECTED_EXAMPLE_TOOLS = {
 }
 MAX_DESCRIPTION = 1024
 
-# Where a route of an UNEXPOSED_OPERATIONS operation must not appear. scripts/ and
-# spec/ are not scanned: they hold the snapshot and the exclusion list itself.
+# Where a route of an UNEXPOSED_OPERATIONS operation, or a route in RETIRED_ROUTES,
+# must not appear. scripts/ and spec/ are not scanned: they hold the snapshot and
+# the exclusion lists themselves.
 ROUTE_SCAN_TARGETS = ("skills", "docs", "evals", "README.md", "llms.txt")
 ROUTE_SCAN_SKIP = ("evals/results/",)  # local eval output, git-ignored
 # A deliberate mention (a migration note, an eval's counter-example) goes between a

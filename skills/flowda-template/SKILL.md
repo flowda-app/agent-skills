@@ -134,12 +134,12 @@ was briefly unavailable). Nothing ran or was charged. The threshold is no cap.
 
 ## Read the result
 
-- A 200 is always a success. `data.outputs` holds only the template's documented
-  fields — an object, or for `amazon_search` the array of product cards; a field may
-  be absent. Read the ones you need by name and never promise others: no `uuid` on
-  cards, no collection or quality fields (`observed_at`, `quality_status`, …) in
-  details, no `next_page_token` on reviews (no paging), no `first_seen_at` for
-  sellers, no `requested_zip_code` / `success` / `error` in a Walmart result.
+- A 200 is always a success. `data.outputs` holds only the fields documented as returned
+  — an object, or for `amazon_search` the array of cards; a field may be absent. Read
+  fields by name and never promise an internal one: `uuid` (cards), collection/quality
+  fields (`observed_at`, `quality_status`, …; details), `next_page_token`,
+  `review_access_limited` (reviews; no paging), `first_seen_at` (sellers), or Walmart's
+  `requested_zip_code`, `success`, `error`, `error_code`, `should_fetch_seller_offers`.
 - `data.outputs: null`: the target does not exist or the result is empty. Report "not
   found" — a success, billed at `not_found_credits`.
 - With `extract_details`, each card gains `detail`: its `amazon_product_detail` fields,
