@@ -1,6 +1,6 @@
 {
   "name": "flowda",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Agent Skills for the flowda developer API: fetch a page, search the web, enumerate a site, run a published extraction template and monitor a page for changes through the hosted flowda MCP server.",
   "author": {
     "name": "Flowda"
