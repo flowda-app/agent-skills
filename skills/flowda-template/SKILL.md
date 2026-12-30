@@ -46,16 +46,16 @@ and stop. Quote the numbers it returned, never numbers from memory or from this 
 > Running `<template>` costs `<credits>` credits (`<not_found_credits>` if the
 > target does not exist or the result is empty; a failed run costs nothing). Proceed?
 
-For `amazon_search` with `extract_details: true`, also say that every item whose
-details come back costs another `<item_credits>`, that there is **no cap** on the
-number of items, and that the run only starts when the account's available credits
-reach a start threshold set by flowda. Do not call `flowda_template` in the same turn
-as that question — wait for the user's answer.
+For `amazon_product_search` with `extract_details: true`, also say that every item
+whose details come back costs another `<item_credits>`, that there is **no cap** on
+the number of items, and that the run only starts when the account's available
+credits reach a start threshold set by flowda. Do not call `flowda_template` in the
+same turn as that question — wait for the user's answer.
 
 ## When to use it
 
-- The data is on a US store a template covers — today Amazon product details, keyword
-  search, reviews and seller feedback, and the Walmart product.
+- The data is on a US store a template covers — today Amazon Product Details, Product
+  Search, Product Reviews and Seller Feedback, and Walmart Product Details.
 - The user gives an ASIN, an Amazon seller ID, a Walmart product ID, a keyword, or a
   `www.amazon.com` / `www.walmart.com` link. Templates take IDs, never links: send the
   ASIN from `/dp/<ASIN>`, the seller ID from `seller=<id>`, the digits ending
@@ -76,8 +76,8 @@ as that question — wait for the user's answer.
    nothing else. The catalogue is `data.data.scrapers`; each entry's `scraper_id` is
    the template id, next to `name`, `description`, `category`, `platform`, `credits`,
    `not_found_credits` and, on templates with per-item details, `item_credits`.
-   Re-read it every time: templates are published and withdrawn without notice, so
-   never hard-code a template id.
+   Re-read it every time: templates are published, renamed and withdrawn without
+   notice, so never hard-code a template id.
 2. `flowda_templates_get` — free, takes one `template_id` (a `scraper_id`). Read
    `data.data.params_schema` (the **whole** input; unknown keys, `type` included, are
    rejected; field descriptions come as published, possibly not in English), the
@@ -91,7 +91,7 @@ as that question — wait for the user's answer.
 
 <!-- request-example: flowda_template -->
 ```json
-{"template": "amazon_product_detail", "params": {"asin": "B0CQP17FZW"}}
+{"template": "amazon_product_details", "params": {"asin": "B0CQP17FZW"}}
 ```
 
 The ASIN comes from the user, the id from the current list, the `params` keys from
@@ -99,17 +99,18 @@ that template's `params_schema` — never guess any of them.
 
 ## What exists today
 
-Five templates at the time of writing (re-read the list). Old ids (`amazon_product`,
-`amazon_bestsellers`, `walmart_search`, `walmart_category`, …) and the old `url` and
-`region` inputs no longer work: unknown keys are rejected with 400 / `16002`.
+Five templates at the time of writing (re-read the list). Old ids answer 404 / `11004`:
+`amazon_product`, `amazon_bestsellers`, `walmart_search`, `walmart_category`, … and the
+renamed `amazon_product_detail`, `amazon_search`, `amazon_reviews`, `walmart_product`.
+The old `url` and `region` inputs are unknown keys, rejected with 400 / `16002`.
 
-- `amazon_product_detail`, `amazon_reviews`: `asin` (exactly 10 ASCII letters or
-  digits). `amazon_seller_feedback`: `seller_id` (1–64 ASCII letters or digits).
-- `amazon_search`: `query` — 1–200 Unicode code points, not blank, sent as given
-  (leading and trailing spaces are kept); optional `extract_details: true` adds every
-  listed item's details.
-- `walmart_product`: `product_id` (1–32 digits, as a string); optional `zipcode` (a
-  5-digit string) for that ZIP code's price and store.
+- `amazon_product_details`, `amazon_product_reviews`: `asin` (exactly 10 ASCII letters
+  or digits). `amazon_seller_feedback`: `seller_id` (1–64 ASCII letters or digits).
+- `amazon_product_search`: `query` — 1–200 Unicode code points, not blank, sent as
+  given (leading and trailing spaces are kept); optional `extract_details: true` adds
+  every listed item's details.
+- `walmart_product_details`: `product_id` (1–32 digits, as a string); optional
+  `zipcode` (a 5-digit string) for that ZIP code's price and store.
 - All five: optional `timeout_ms`, 1000–120000, default 60000 — the budget of the
   **whole** run, detail lookups included. Omit an optional key rather than send `null`.
 
@@ -121,9 +122,9 @@ The charge is the `credits_used` of a successful run, nothing else:
   result such as a search without cards) costs `not_found_credits`;
 - a failed run (502 / `16000`) or a refused request costs 0 — and a result with
   `data.success: false` is a failure, unbilled even if it shows a `credits_used`;
-- `amazon_search` with `extract_details: true` adds `item_credits` for every item whose
-  details came back (`data.meta.details.succeeded`); items without details and the
-  source's own retries are free. No cap: more items cost more.
+- `amazon_product_search` with `extract_details: true` adds `item_credits` for every
+  item whose details came back (`data.meta.details.succeeded`); items without details
+  and the source's own retries are free. No cap: more items cost more.
 
 Prices differ per template and can change: read them from `flowda_templates_get`. A
 run with `extract_details: true` starts only when the available credits (balance minus
@@ -135,14 +136,14 @@ was briefly unavailable). Nothing ran or was charged. The threshold is no cap.
 ## Read the result
 
 - A 200 is always a success. `data.outputs` holds only the fields documented as returned
-  — an object, or for `amazon_search` the array of cards; a field may be absent. Read
-  fields by name and never promise an internal one: `uuid` (cards), collection/quality
+  — an object, or for `amazon_product_search` the array of cards; a field may be absent.
+  Read fields by name, never promise an internal one: `uuid` (cards), collection/quality
   fields (`observed_at`, `quality_status`, …; details), `next_page_token`,
   `review_access_limited` (reviews; no paging), `first_seen_at` (sellers), or Walmart's
   `requested_zip_code`, `success`, `error`, `error_code`, `should_fetch_seller_offers`.
 - `data.outputs: null`: the target does not exist or the result is empty. Report "not
   found" — a success, billed at `not_found_credits`.
-- With `extract_details`, each card gains `detail`: its `amazon_product_detail` fields,
+- With `extract_details`, each card gains `detail`: its `amazon_product_details` fields,
   or `null` when that one lookup failed, timed out on its own before the run's deadline
   or did not match; the run still succeeds. `data.meta.details` (`requested`,
   `succeeded`, `skipped`, `failed[]` with a `code` each) summarises the lookups.
@@ -160,8 +161,7 @@ was briefly unavailable). Nothing ran or was charged. The threshold is no cap.
   (`The request body is invalid(asin).`) — also for an old `url` / `region` key,
   `type`, `null`, a duplicate key or spaces around an ID. Fix it and call again.
 - 404 / `11004`: the template does not exist or was withdrawn; re-read the list.
-- 429 / `13000`: flowda's own limit (never the data source's); nothing was charged —
-  wait for `Retry-After`.
+- 429 / `13000`: flowda's own limit, not the source's; unbilled. Wait for `Retry-After`.
 - 503 / `16010`: flowda's request gate was briefly unavailable (not balance, not input);
   nothing ran. Retry after `Retry-After` (sent by the threshold check), else back off.
 - A timeout or a dropped connection: the run may have finished and been billed. Do not

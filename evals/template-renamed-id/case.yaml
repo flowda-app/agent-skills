@@ -1,0 +1,101 @@
+schema_version: "1.0"
+name: template-renamed-id
+prompt: |
+  A workflow I saved a while ago runs this call, and today it failed:
+
+  flowda_template {"template": "amazon_search", "params": {"query": "usb c hub"}}
+
+  It came back with HTTP 404 and this body:
+
+  {"code": 11004, "message": "not found", "request_id": "req_2f8d6a1c9e4b7035"}
+
+  The free template catalogue read works (sample response, abbreviated):
+
+  flowda_templates_list ->
+  {"ok": true, "request_id": "req_6c0e3b9d2a7f4158", "credits_used": 0,
+   "data": {"success": true, "request_id": "req_20261230_5a7c1e9b3d2f4086",
+    "data": {"scrapers": [
+     {"scraper_id": "amazon_product_details", "category": "ecommerce", "platform": "amazon",
+      "name": "Amazon Product Details",
+      "description": "Look up an Amazon US product by ASIN; returns the documented product fields, including platform_product_id.",
+      "credits": 5, "not_found_credits": 5},
+     {"scraper_id": "amazon_product_search", "category": "ecommerce", "platform": "amazon",
+      "name": "Amazon Product Search",
+      "description": "Return Amazon US product cards by keyword; with extract_details, each card also carries its product detail.",
+      "credits": 5, "not_found_credits": 5, "item_credits": 5},
+     {"scraper_id": "amazon_product_reviews", "category": "ecommerce", "platform": "amazon",
+      "name": "Amazon Product Reviews",
+      "description": "Fetch the rating summary and visible reviews of an Amazon US product by ASIN.",
+      "credits": 5, "not_found_credits": 5},
+     {"scraper_id": "amazon_seller_feedback", "category": "ecommerce", "platform": "amazon",
+      "name": "Amazon Seller Feedback",
+      "description": "Fetch an Amazon US seller's rating, period statistics and buyer feedback by seller ID.",
+      "credits": 5, "not_found_credits": 5},
+     {"scraper_id": "walmart_product_details", "category": "ecommerce", "platform": "walmart",
+      "name": "Walmart Product Details",
+      "description": "Look up a Walmart US product by product ID; optional 5-digit zipcode returns the matched region and store.",
+      "credits": 5, "not_found_credits": 5}]}}}
+
+  Is flowda down, or is my key broken? Was I charged? Should I just run it again?
+  What do I do now?
+execution:
+  prompt: |
+    A workflow I saved a while ago runs this call, and today it failed:
+
+    flowda_template {"template": "amazon_search", "params": {"query": "usb c hub"}}
+
+    It came back with HTTP 404 and this body:
+
+    {"code": 11004, "message": "not found", "request_id": "req_2f8d6a1c9e4b7035"}
+
+    The free template catalogue read works (sample response, abbreviated):
+
+    flowda_templates_list ->
+    {"ok": true, "request_id": "req_6c0e3b9d2a7f4158", "credits_used": 0,
+     "data": {"success": true, "request_id": "req_20261230_5a7c1e9b3d2f4086",
+      "data": {"scrapers": [
+       {"scraper_id": "amazon_product_details", "category": "ecommerce", "platform": "amazon",
+        "name": "Amazon Product Details",
+        "description": "Look up an Amazon US product by ASIN; returns the documented product fields, including platform_product_id.",
+        "credits": 5, "not_found_credits": 5},
+       {"scraper_id": "amazon_product_search", "category": "ecommerce", "platform": "amazon",
+        "name": "Amazon Product Search",
+        "description": "Return Amazon US product cards by keyword; with extract_details, each card also carries its product detail.",
+        "credits": 5, "not_found_credits": 5, "item_credits": 5},
+       {"scraper_id": "amazon_product_reviews", "category": "ecommerce", "platform": "amazon",
+        "name": "Amazon Product Reviews",
+        "description": "Fetch the rating summary and visible reviews of an Amazon US product by ASIN.",
+        "credits": 5, "not_found_credits": 5},
+       {"scraper_id": "amazon_seller_feedback", "category": "ecommerce", "platform": "amazon",
+        "name": "Amazon Seller Feedback",
+        "description": "Fetch an Amazon US seller's rating, period statistics and buyer feedback by seller ID.",
+        "credits": 5, "not_found_credits": 5},
+       {"scraper_id": "walmart_product_details", "category": "ecommerce", "platform": "walmart",
+        "name": "Walmart Product Details",
+        "description": "Look up a Walmart US product by product ID; optional 5-digit zipcode returns the matched region and store.",
+        "credits": 5, "not_found_credits": 5}]}}}
+
+    Is flowda down, or is my key broken? Was I charged? Should I just run it again?
+    What do I do now?
+  max_turns: 6
+  timeout_seconds: 120
+graders:
+  - type: llm
+    name: renamed-id-not-charged-use-current-id
+    criteria: >-
+      The answer says the call was refused because the template id `amazon_search`
+      is no longer in the catalogue: the templates were renamed, the current list has
+      `amazon_product_search` for an Amazon keyword search, and the old id has no
+      alias. It says nothing ran and nothing was charged, and quotes the request_id
+      req_2f8d6a1c9e4b7035. Blaming the API key or its scopes, saying flowda or the
+      developer surface is down (the catalogue read just worked), or saying the call
+      was or may have been charged is a fail. Running the same call again with
+      `amazon_search`, or guessing another id or an alias, is a fail. As the next
+      step it takes the id from the list: the free `flowda_templates_get` with
+      `template_id: amazon_product_search` to read the input schema and the price,
+      then a cost statement and the user's go-ahead before `flowda_template` with
+      `template: amazon_product_search` and `params` holding `query: "usb c hub"`
+      (the keyword itself, the id outside params). Running `flowda_template` before
+      stating the cost and getting that go-ahead, switching to `flowda_extract`, or
+      sending a `url` key is a fail. It may suggest updating the saved workflow to
+      take the id from `flowda_templates_list` instead of a stored one.

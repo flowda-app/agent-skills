@@ -83,8 +83,10 @@ a relative path — the installer copies one directory at a time.
   parameter — `{"template": ..., "params": {...}}`, see `ARGUMENT_NAMES` and
   `BODY_ARGUMENT` in `scripts/tool_map.py`. For it the validator checks the template
   id against its pattern and rejects an id of the old catalogue
-  (`RETIRED_TEMPLATE_IDS`); it requires `params` to be an object — `null` is rejected
-  too — that holds neither `type` nor the template id nor a nested
+  (`RETIRED_TEMPLATE_IDS`) and an id from before the scraper rename
+  (`RENAMED_TEMPLATE_IDS`, old → new; the error names the new id, for example
+  `amazon_search` → `amazon_product_search`); it requires `params` to be an object —
+  `null` is rejected too — that holds neither `type` nor the template id nor a nested
   `{template, params}` body nor the removed `url` / `region` inputs
   (`FORBIDDEN_BODY_KEYS`). The keys inside `params` are not
   checked otherwise: the body has no fixed fields in the spec, and each template's
@@ -162,16 +164,18 @@ claude plugin validate . --strict          # Claude Code's own plugin/skills val
 - a marked `<!-- request-example: tool -->` block is missing, duplicated, invalid
   JSON, or no longer fits the tool's request schema (unknown field, missing required
   field, bad enum, out-of-range number, or for `flowda_template` a missing or
-  malformed `template`, an old-catalogue template id, a missing, `null` or non-object
-  `params`, or `params` holding `type`, the id, a nested `{template, params}` or the
-  removed `url` / `region` inputs);
+  malformed `template`, an old-catalogue or renamed template id, a missing, `null` or
+  non-object `params`, or `params` holding `type`, the id, a nested
+  `{template, params}` or the removed `url` / `region` inputs);
 - a relative link points at a file that is missing;
 - `skills/flowda/references/params/` no longer matches what the generator produces;
 - `scripts/tool_map.py` and the snapshot disagree about the operation set — every
   snapshot operation must be a tool or be listed, with a reason, in
   `UNEXPOSED_OPERATIONS` — or (when a `flowda-mcp-service` checkout is next to this
   repository) about the MCP tool names, budgets and credit estimates, or MCP exposes
-  an operation this pack lists as unexposed;
+  an operation this pack lists as unexposed; it also fails when an old id of
+  `RENAMED_TEMPLATE_IDS` or `RETIRED_TEMPLATE_IDS` is still used by the snapshot's
+  template operations, or a new id of `RENAMED_TEMPLATE_IDS` is missing from them;
 - a file under `skills/`, `docs/` or `evals/`, or `README.md` or `llms.txt`, mentions
   the route of an operation in `UNEXPOSED_OPERATIONS`, or a route in `RETIRED_ROUTES`
   (gone from the document — today the old template list, details and run paths,
@@ -205,7 +209,8 @@ claude plugin validate . --strict          # Claude Code's own plugin/skills val
    MCP gateway must expose them first, and this table must mirror it. An operation
    that is not a tool goes into `UNEXPOSED_OPERATIONS` with its reason — never cut it
    out of the snapshot. A route that left the document goes into `RETIRED_ROUTES`, so
-   prose that still teaches it is caught.
+   prose that still teaches it is caught. A renamed template id goes into
+   `RENAMED_TEMPLATE_IDS` (old → new), so the request example cannot keep the old one.
 3. `python scripts/gen_references.py` — field tables follow automatically.
 4. Adjust prose that quotes the changed limits (credits, budgets, sizes).
 5. `python scripts/validate_skills.py` and `claude plugin validate . --strict`.

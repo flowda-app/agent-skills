@@ -17,7 +17,7 @@
 - [flowda-extract](https://github.com/flowda-app/agent-skills/blob/main/skills/flowda-extract/SKILL.md): fetch one known page as markdown, links, raw HTML or clean HTML, or extract structured JSON fields against a schema or a prompt.
 - [flowda-search](https://github.com/flowda-app/agent-skills/blob/main/skills/flowda-search/SKILL.md): search the web, news, shopping or scholar indexes; billed per result.
 - [flowda-map](https://github.com/flowda-app/agent-skills/blob/main/skills/flowda-map/SKILL.md): enumerate a site's URLs before extracting.
-- [flowda-template](https://github.com/flowda-app/agent-skills/blob/main/skills/flowda-template/SKILL.md): run a published Amazon or Walmart US template (product details, search with per-item details, reviews, seller feedback, Walmart product); priced per template.
+- [flowda-template](https://github.com/flowda-app/agent-skills/blob/main/skills/flowda-template/SKILL.md): run a published Amazon or Walmart US template (product details, search with per-item details, reviews, seller feedback, Walmart product details); priced per template.
 - [flowda-watch](https://github.com/flowda-app/agent-skills/blob/main/skills/flowda-watch/SKILL.md): recurring monitors, webhook callbacks, check history and diffs.
 
 ## MCP server and API

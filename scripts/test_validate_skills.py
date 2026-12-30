@@ -9,6 +9,7 @@ changed.
 
 from __future__ import annotations
 
+import json
 import unittest
 from unittest import mock
 
@@ -18,7 +19,10 @@ import validate_skills
 
 SPEC, _DIGEST = gen_references.load_snapshot()
 OPERATIONS = gen_references.collect_operations(SPEC)
-CURRENT_ID = "amazon_product_detail"
+CURRENT_ID = "amazon_product_details"
+# The five ids of the /v1/scrapers catalogue (flowda-web-openapi 5d2c9fb).
+CURRENT_IDS = ("amazon_product_details", "amazon_product_search", "amazon_product_reviews",
+               "amazon_seller_feedback", "walmart_product_details")
 
 
 def problems(check, *args) -> list[str]:
@@ -65,6 +69,11 @@ class TemplateExampleTest(unittest.TestCase):
     def test_non_object_arguments_are_rejected(self):
         self.assertRejected([CURRENT_ID, {"asin": "B0CQP17FZW"}], "expected an object, got list")
 
+    def test_current_template_ids_pass(self):
+        for template_id in CURRENT_IDS:
+            with self.subTest(template_id=template_id):
+                self.assertEqual(self.check({"template": template_id, "params": {"asin": "B0CQP17FZW"}}), [])
+
     def test_retired_template_ids_are_rejected(self):
         self.assertEqual(
             tool_map.RETIRED_TEMPLATE_IDS,
@@ -74,9 +83,28 @@ class TemplateExampleTest(unittest.TestCase):
             with self.subTest(template_id=template_id):
                 self.assertRejected({"template": template_id, "params": {"asin": "B0CQP17FZW"}}, "old catalogue")
 
+    def test_renamed_template_ids_are_rejected_with_the_new_id(self):
+        self.assertEqual(
+            tool_map.RENAMED_TEMPLATE_IDS,
+            {
+                "amazon_product_detail": "amazon_product_details",
+                "amazon_search": "amazon_product_search",
+                "amazon_reviews": "amazon_product_reviews",
+                "walmart_product": "walmart_product_details",
+            },
+        )
+        self.assertEqual(set(tool_map.RENAMED_TEMPLATE_IDS.values()) - set(CURRENT_IDS), set())
+        self.assertFalse(set(tool_map.RENAMED_TEMPLATE_IDS) & set(CURRENT_IDS))
+        for old, new in sorted(tool_map.RENAMED_TEMPLATE_IDS.items()):
+            with self.subTest(template_id=old):
+                found = self.check({"template": old, "params": {"asin": "B0CQP17FZW"}})
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(f"{old!r} is an old template id with no alias", found[0])
+                self.assertIn(f"renamed to {new!r}", found[0])
+
     def test_template_id_pattern_and_type(self):
         self.assertRejected({"template": "Amazon-Product", "params": {}}, "does not match")
-        self.assertRejected({"template": ["amazon_search"], "params": {}}, "expected string, got list")
+        self.assertRejected({"template": ["amazon_product_search"], "params": {}}, "expected string, got list")
 
     def test_type_inside_params_is_rejected(self):
         self.assertRejected({"template": CURRENT_ID, "params": {"type": "x", "asin": "B0"}}, "params.type: not allowed")
@@ -138,7 +166,7 @@ class UnexposedRouteTest(unittest.TestCase):
 
     def test_retired_routes_are_caught(self):
         self.assertIn("/v1/scripts", tool_map.RETIRED_ROUTES)
-        for text in ("GET /v1/scripts", "POST /v1/scripts/{script_id}", "/v1/scripts/amazon_search",
+        for text in ("GET /v1/scripts", "POST /v1/scripts/{script_id}", "/v1/scripts/amazon_product_search",
                      "https://openapi.flowda.ai/v1/scripts?category=ecommerce"):
             with self.subTest(text=text):
                 found = self.scan(text + "\n")
@@ -290,6 +318,41 @@ class UnexposedRouteTest(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 self.assertEqual(len(self.scan(text + "\n", patterns)), count)
+
+
+class TemplateIdSnapshotTest(unittest.TestCase):
+    """check_contract keeps RENAMED_TEMPLATE_IDS and RETIRED_TEMPLATE_IDS in step with the snapshot."""
+
+    def contract_problems(self, spec) -> list[str]:
+        with mock.patch.object(gen_references, "load_snapshot", return_value=(spec, _DIGEST)):
+            return [problem for problem in problems(validate_skills.check_contract) if "TEMPLATE_IDS" in problem]
+
+    def test_snapshot_passes(self):
+        self.assertEqual(self.contract_problems(SPEC), [])
+
+    def test_old_id_back_in_the_snapshot_fails(self):
+        for old in ("amazon_search", "amazon_bestsellers"):
+            with self.subTest(old=old):
+                spec = json.loads(json.dumps(SPEC))
+                operation = spec["paths"]["/v1/scrapers/{scraper_id}"]["post"]
+                operation["description"] += f"\nFor example `{old}`."
+                found = self.contract_problems(spec)
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(f"lists {old!r}, but the snapshot's template operations still use it", found[0])
+
+    def test_new_id_missing_from_the_snapshot_fails(self):
+        text = json.dumps(SPEC).replace("walmart_product_details", "walmart_product_x")
+        found = self.contract_problems(json.loads(text))
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("'walmart_product_details', which the snapshot's template operations never mention", found[0])
+
+    def test_old_ids_only_in_old_template_operations_pass(self):
+        # The legacy /v1/template* operations keep their old ids (amazon_search, walmart_product);
+        # only the operations behind the template tools are checked.
+        legacy = json.dumps([OPERATIONS[op]["operation"] for op in ("template", "listTemplates")])
+        self.assertIn('"amazon_search"', legacy)
+        self.assertIn('"walmart_product"', legacy)
+        self.assertEqual(self.contract_problems(SPEC), [])
 
 
 class RepositoryTest(unittest.TestCase):

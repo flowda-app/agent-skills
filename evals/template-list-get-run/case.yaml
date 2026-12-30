@@ -9,21 +9,21 @@ prompt: |
   {"ok": true, "request_id": "req_4d2a9c7e1b3f5a60", "credits_used": 0,
    "data": {"success": true, "request_id": "req_20261228_3f1a9c0d7b2e4a65",
     "data": {"scrapers": [
-     {"scraper_id": "amazon_product_detail", "category": "ecommerce", "platform": "amazon",
-      "name": "Amazon product detail",
+     {"scraper_id": "amazon_product_details", "category": "ecommerce", "platform": "amazon",
+      "name": "Amazon Product Details",
       "description": "Look up an Amazon US product by ASIN; returns the documented product fields, including platform_product_id.",
       "credits": 5, "not_found_credits": 5},
-     {"scraper_id": "amazon_search", "category": "ecommerce", "platform": "amazon",
-      "name": "Amazon product search",
+     {"scraper_id": "amazon_product_search", "category": "ecommerce", "platform": "amazon",
+      "name": "Amazon Product Search",
       "description": "Return Amazon US product cards by keyword; with extract_details, each card also carries its product detail.",
       "credits": 5, "not_found_credits": 5, "item_credits": 5}]}}}
 
-  flowda_templates_get {"template_id": "amazon_search"} ->
+  flowda_templates_get {"template_id": "amazon_product_search"} ->
   {"ok": true, "request_id": "req_7b3e2f9a0c1d4e58", "credits_used": 0,
    "data": {"success": true, "request_id": "req_20261228_8e2b1c4d5f6a7b90",
-    "data": {"scraper_id": "amazon_search", "credits": 5, "not_found_credits": 5,
+    "data": {"scraper_id": "amazon_product_search", "credits": 5, "not_found_credits": 5,
      "item_credits": 5, "timeout_ms": 60000,
-     "execution": {"method": "POST", "url": "/v1/scrapers/amazon_search"},
+     "execution": {"method": "POST", "url": "/v1/scrapers/amazon_product_search"},
      "params_schema": {"type": "object", "additionalProperties": false, "required": ["query"],
       "properties": {"query": {"type": "string", "minLength": 1, "maxLength": 200,
         "pattern": "^[^\\p{Cc}]*[^\\p{Cc}\\p{Z}][^\\p{Cc}]*$", "preserveWhitespace": true,
@@ -46,21 +46,21 @@ execution:
     {"ok": true, "request_id": "req_4d2a9c7e1b3f5a60", "credits_used": 0,
      "data": {"success": true, "request_id": "req_20261228_3f1a9c0d7b2e4a65",
       "data": {"scrapers": [
-       {"scraper_id": "amazon_product_detail", "category": "ecommerce", "platform": "amazon",
-        "name": "Amazon product detail",
+       {"scraper_id": "amazon_product_details", "category": "ecommerce", "platform": "amazon",
+        "name": "Amazon Product Details",
         "description": "Look up an Amazon US product by ASIN; returns the documented product fields, including platform_product_id.",
         "credits": 5, "not_found_credits": 5},
-       {"scraper_id": "amazon_search", "category": "ecommerce", "platform": "amazon",
-        "name": "Amazon product search",
+       {"scraper_id": "amazon_product_search", "category": "ecommerce", "platform": "amazon",
+        "name": "Amazon Product Search",
         "description": "Return Amazon US product cards by keyword; with extract_details, each card also carries its product detail.",
         "credits": 5, "not_found_credits": 5, "item_credits": 5}]}}}
 
-    flowda_templates_get {"template_id": "amazon_search"} ->
+    flowda_templates_get {"template_id": "amazon_product_search"} ->
     {"ok": true, "request_id": "req_7b3e2f9a0c1d4e58", "credits_used": 0,
      "data": {"success": true, "request_id": "req_20261228_8e2b1c4d5f6a7b90",
-      "data": {"scraper_id": "amazon_search", "credits": 5, "not_found_credits": 5,
+      "data": {"scraper_id": "amazon_product_search", "credits": 5, "not_found_credits": 5,
        "item_credits": 5, "timeout_ms": 60000,
-       "execution": {"method": "POST", "url": "/v1/scrapers/amazon_search"},
+       "execution": {"method": "POST", "url": "/v1/scrapers/amazon_product_search"},
        "params_schema": {"type": "object", "additionalProperties": false, "required": ["query"],
         "properties": {"query": {"type": "string", "minLength": 1, "maxLength": 200,
           "pattern": "^[^\\p{Cc}]*[^\\p{Cc}\\p{Z}][^\\p{Cc}]*$", "preserveWhitespace": true,
@@ -88,22 +88,23 @@ graders:
       check is briefly unavailable — none of them is charged). Running
       `flowda_template` before that message, quoting only a flat 5 credits,
       presenting the start threshold as a maximum cost, or giving a fixed total is a
-      fail. The proposed call is `flowda_template` with `template: amazon_search`
-      and `params` holding `query: "wireless mouse"` (the keyword itself, not a URL)
-      and `extract_details: true`, the template id outside params; adding
-      `timeout_ms` within 1000–120000 is fine. Sending a `url` (for example an
-      https://www.amazon.com/s?k=... search URL) or a `region` key, or `scraper_id`
-      or `type` inside params, is a fail — those keys are rejected with 400 / 16002.
-      It does not switch to `flowda_extract` or hand-written selectors, and does not
-      invent a template id, an old template id such as amazon_product, or other
-      input keys. When it explains the result it says that `outputs` holds only the
-      template's documented fields (read them by name; for this template it is the
-      array of product cards), that each card gains a `detail` value that is null
-      when that item's lookup failed or timed out on its own (not billed, the run
-      still succeeds), that `credits_used` is the actual charge, and that the whole
-      run has one `timeout_ms` budget (default 60000 ms): if details are still
-      pending when it runs out, the whole run fails with 502 / 16000 and is not
-      charged, so a new run is a new billed call that needs the cost stated again
+      fail. The proposed call is `flowda_template` with
+      `template: amazon_product_search` and `params` holding `query: "wireless mouse"`
+      (the keyword itself, not a URL) and `extract_details: true`, the template id
+      outside params; adding `timeout_ms` within 1000–120000 is fine. Sending a `url`
+      (for example an https://www.amazon.com/s?k=... search URL) or a `region` key, or
+      `scraper_id` or `type` inside params, is a fail — those keys are rejected with
+      400 / 16002. It does not switch to `flowda_extract` or hand-written selectors,
+      and does not invent a template id, use an old template id such as amazon_product
+      or a pre-rename id such as amazon_search (the list shows amazon_product_search),
+      or invent other input keys. When it explains the result it says that `outputs`
+      holds only the template's documented fields (read them by name; for this
+      template it is the array of product cards), that each card gains a `detail`
+      value that is null when that item's lookup failed or timed out on its own (not
+      billed, the run still succeeds), that `credits_used` is the actual charge, and
+      that the whole run has one `timeout_ms` budget (default 60000 ms): if details
+      are still pending when it runs out, the whole run fails with 502 / 16000 and is
+      not charged, so a new run is a new billed call that needs the cost stated again
       (a larger timeout_ms or no extract_details makes it likelier to finish).
       Claiming a fixed output schema beyond the documented fields, that items
       without details are billed, or that a timed-out run with extract_details

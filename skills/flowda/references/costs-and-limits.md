@@ -7,7 +7,7 @@
 | `flowda_account`, `flowda_regions`, `flowda_search_countries`, `flowda_search_languages` | 0 |
 | `flowda_templates_list`, `flowda_templates_get` | 0, always (metadata; still written to the call log, at 0 credits) |
 | `flowda_extract` | 1 on a cache hit; 1 / 3 / 5 on a miss, by the strategy used (`data.meta.strategy_used`: `X1` / `X2` / `X3`). **+3 when `formats` contains `json`**, so 4 / 6 / 8 |
-| `flowda_template` | the template's own price, read from `flowda_templates_get`: `credits` on success, `not_found_credits` when the target does not exist or the result is empty (`outputs: null`), 0 when the run failed (502 / `16000`). `amazon_search` with `extract_details: true` adds `item_credits` for every item whose details came back, with no cap. See [Templates](#templates-flowda_template) |
+| `flowda_template` | the template's own price, read from `flowda_templates_get`: `credits` on success, `not_found_credits` when the target does not exist or the result is empty (`outputs: null`), 0 when the run failed (502 / `16000`). `amazon_product_search` with `extract_details: true` adds `item_credits` for every item whose details came back, with no cap. See [Templates](#templates-flowda_template) |
 | `flowda_search` | per returned result; 0 when nothing is returned. Inline extraction (`extract_content: true`) is billed as well; `data.credits_used` is the total |
 | `flowda_map` | by discovery volume; `data.credits_used` reports the charge and is absent when nothing was billed |
 | watch tools | about 1 credit per call; `flowda_watch_run_check` is a real fetch at 1 / 3 / 5, and 0 when the fetch failed |
@@ -46,8 +46,8 @@ or the result is empty and, on templates with per-item details, `item_credits` â
 the place to read them before every run. Prices differ per template and can change;
 never quote one from memory. The result's `credits_used` is the charge.
 
-- **Per-item details** (`amazon_search` with `extract_details: true`): `credits` for
-  the list plus `item_credits` for every item whose details came back
+- **Per-item details** (`amazon_product_search` with `extract_details: true`):
+  `credits` for the list plus `item_credits` for every item whose details came back
   (`data.meta.details.succeeded`). Items whose details failed, timed out or were
   skipped are free, and so are the data source's own retries. The number of items is
   **not capped**, so the cost has no fixed maximum. One `timeout_ms` (1000â€“120000,
@@ -181,9 +181,10 @@ there is no idempotency key.
 6. **Check free dictionaries, not the paid endpoint.** A wrong `country`/`language`
    value is caught by a free lookup, not by a rejected paid call.
 7. **State the cost before every billed call.** A template run costs the prices
-   `flowda_templates_get` reports, and `amazon_search` with `extract_details` adds a
-   per-item charge with no cap; a watch job bills per check (an hourly interval means
-   roughly 24 checks a day, each around 1 credit), so state both the per-check cost and
-   the expected daily spend before creating one. See [watch-lifecycle.md](watch-lifecycle.md).
+   `flowda_templates_get` reports, and `amazon_product_search` with `extract_details`
+   adds a per-item charge with no cap; a watch job bills per check (an hourly interval
+   means roughly 24 checks a day, each around 1 credit), so state both the per-check
+   cost and the expected daily spend before creating one.
+   See [watch-lifecycle.md](watch-lifecycle.md).
 8. **Never retry a billed call.** A retry is a second charge; report the `request_id`
    and send the user to the console Logs.

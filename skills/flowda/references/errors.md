@@ -153,9 +153,9 @@ Examples:
 > retried — the refused call did not run.
 
 > The request was rejected before running (`16002`): "The request body is
-> invalid(url)." — `walmart_product` no longer takes a link: send the digits at the end
-> of the `/ip/…` URL as `product_id` (a string) and the ZIP code as `zipcode`. Nothing
-> ran and nothing was charged, so fix the input and call again.
+> invalid(url)." — `walmart_product_details` no longer takes a link: send the digits at
+> the end of the `/ip/…` URL as `product_id` (a string) and the ZIP code as `zipcode`.
+> Nothing ran and nothing was charged, so fix the input and call again.
 
 > The JSON extraction of `https://example.com/products/widget` found nothing
 > (`json_extraction_failed`). The API reports that as a success: the page was fetched,

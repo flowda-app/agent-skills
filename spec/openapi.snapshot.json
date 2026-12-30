@@ -1238,7 +1238,7 @@
                     "type": "string"
                   },
                   "url": {
-                    "description": "Path to call, for example `/v1/scrapers/amazon_search`.",
+                    "description": "Path to call, for example `/v1/scrapers/amazon_product_search`.",
                     "type": "string"
                   }
                 },
@@ -1355,7 +1355,7 @@
             "type": "string"
           },
           "count": {
-            "description": "Only on list scrapers (such as `amazon_search`): the number of list items\ndelivered; `0` for a success without content.\n",
+            "description": "Only on list scrapers (such as `amazon_product_search`): the number of list items\ndelivered; `0` for a success without content.\n",
             "minimum": 0,
             "type": "integer"
           },
@@ -1419,7 +1419,7 @@
             "type": "number"
           },
           "name": {
-            "example": "Amazon product search",
+            "example": "Amazon Product Search",
             "type": "string"
           },
           "not_found_credits": {
@@ -1432,7 +1432,7 @@
           },
           "scraper_id": {
             "description": "Scraper identifier; the path parameter of `GET` / `POST /v1/scrapers/{scraper_id}`.",
-            "example": "amazon_search",
+            "example": "amazon_product_search",
             "type": "string"
           }
         },
@@ -3526,35 +3526,35 @@
                           "category": "ecommerce",
                           "credits": 5,
                           "description": "Look up an Amazon US product by ASIN; returns the documented product fields, including platform_product_id.",
-                          "name": "Amazon product detail",
+                          "name": "Amazon Product Details",
                           "not_found_credits": 5,
                           "platform": "amazon",
-                          "scraper_id": "amazon_product_detail"
+                          "scraper_id": "amazon_product_details"
                         },
                         {
                           "category": "ecommerce",
                           "credits": 5,
                           "description": "Return Amazon US product cards by keyword; with extract_details, each card also carries its product detail.",
                           "item_credits": 5,
-                          "name": "Amazon product search",
+                          "name": "Amazon Product Search",
                           "not_found_credits": 5,
                           "platform": "amazon",
-                          "scraper_id": "amazon_search"
+                          "scraper_id": "amazon_product_search"
                         },
                         {
                           "category": "ecommerce",
                           "credits": 5,
                           "description": "Fetch the rating summary and visible reviews of an Amazon US product by ASIN.",
-                          "name": "Amazon product reviews",
+                          "name": "Amazon Product Reviews",
                           "not_found_credits": 5,
                           "platform": "amazon",
-                          "scraper_id": "amazon_reviews"
+                          "scraper_id": "amazon_product_reviews"
                         },
                         {
                           "category": "ecommerce",
                           "credits": 5,
                           "description": "Fetch an Amazon US seller's rating, period statistics and buyer feedback by seller ID.",
-                          "name": "Amazon seller feedback",
+                          "name": "Amazon Seller Feedback",
                           "not_found_credits": 5,
                           "platform": "amazon",
                           "scraper_id": "amazon_seller_feedback"
@@ -3563,10 +3563,10 @@
                           "category": "ecommerce",
                           "credits": 5,
                           "description": "Look up a Walmart US product by product ID; optional 5-digit zipcode returns the matched region and store.",
-                          "name": "Walmart product detail",
+                          "name": "Walmart Product Details",
                           "not_found_credits": 5,
                           "platform": "walmart",
-                          "scraper_id": "walmart_product"
+                          "scraper_id": "walmart_product_details"
                         }
                       ]
                     },
@@ -3654,10 +3654,10 @@
                           "Content-Type": "application/json"
                         },
                         "method": "POST",
-                        "url": "/v1/scrapers/amazon_search"
+                        "url": "/v1/scrapers/amazon_product_search"
                       },
                       "item_credits": 5,
-                      "name": "Amazon product search",
+                      "name": "Amazon Product Search",
                       "not_found_credits": 5,
                       "params_schema": {
                         "additionalProperties": false,
@@ -3693,7 +3693,7 @@
                         "extract_details": true,
                         "query": "wireless mouse"
                       },
-                      "scraper_id": "amazon_search",
+                      "scraper_id": "amazon_product_search",
                       "timeout_ms": 60000
                     },
                     "request_id": "req_20261228_8e2b1c4d5f6a7b90",
@@ -3754,7 +3754,7 @@
         ]
       },
       "post": {
-        "description": "Runs one published scraper and returns the data source's data filtered to the\ndocumented fields. Requires the `extract` scope.\n\n### Request body\n\nThe body is the scraper's input, exactly as described by `data.data.params_schema`\nof `GET /v1/scrapers/{scraper_id}`; unknown keys (including `type`, and the removed\n`url` and `region` inputs) are rejected.\n\n| Field | Scrapers | Type | Required | Description |\n| --- | --- | --- | --- | --- |\n| `asin` | `amazon_product_detail`, `amazon_reviews` | string | **yes** | Amazon product id: exactly 10 ASCII letters or digits, leading zeros kept; sent to the data source in upper case. |\n| `query` | `amazon_search` | string | **yes** | Search keyword: 1–200 Unicode code points, at least one non-whitespace character, no control characters. Leading, trailing and internal spaces are preserved (not trimmed); a whitespace-only string is rejected. |\n| `seller_id` | `amazon_seller_feedback` | string | **yes** | Amazon seller id: 1–64 ASCII letters or digits, case preserved. |\n| `product_id` | `walmart_product` | string | **yes** | Walmart product id: 1–32 ASCII digits, leading zeros kept. |\n| `zipcode` | `walmart_product` | string | no | US ZIP code: exactly 5 ASCII digits, leading zeros kept; when sent, the product is fetched for that ZIP code and the matched region/store is returned. |\n| `extract_details` | `amazon_search` | boolean | no | Default `false`. When `true`, every item on the search page gets its product details looked up (each distinct ASIN once, no limit on the number of items). A lookup that fails or times out on its own before the call's deadline is delivered as `null`; if any lookup is still unfinished when the whole call reaches `timeout_ms`, the whole call fails (`502` / `16000`, not charged). |\n| `timeout_ms` | all | integer | no | Whole-call timeout in milliseconds: 1000–120000, default 60000. Covers the data source call, retries, every detail lookup, result checking and encoding. |\n\nInput is checked strictly against the scraper's schema. Each of the following\nanswers `400` with code `16002` and a `details` line naming the field (for example\n`The request body is invalid(asin).`); nothing is charged:\n\n* a key not declared for this scraper — including `type`, `url` and `region`;\n* a key sent as an explicit `null` — leave the key out instead;\n* the same key twice, at any depth;\n* a missing required field (`Field \"asin\" is required.`);\n* a value that breaks the field's type, pattern, length or range — for example an\n  `asin` that is not 10 ASCII letters/digits, a `query` that is blank or longer\n  than 200 characters, or a `timeout_ms` outside 1000–120000;\n* a string with leading or trailing white space, except `amazon_search.query`\n  which preserves them (a whitespace-only `query` is still rejected).\n\nThe body must be JSON and smaller than 1 MiB: `Content-Type` must be exactly\n`application/json` (a `charset` parameter is fine; `application/jsonx`,\n`application/json-patch+json` and other types are not), and a body of 1 MiB or\nmore is refused. Both answer `400` / `16002` with the reason in `details`\n(`Content-Type must be application/json.` or\n`The request body exceeds the maximum allowed size.`).\n\n### Reading the result\n\nA `200` is always a success (`data.success` is `true`); every failure is reported\nwith an error status (see the responses below).\n\n* `data.outputs` is the data source's data filtered to the documented field list\n  of that scraper (nested objects and arrays are filtered recursively; the fields\n  are listed in the table below). Before delivery the result is checked against\n  the request (for example the product matches the requested ASIN, every search\n  card has an ASIN and a title, a Walmart result matches the requested ZIP code\n  and store); a result that fails the check is not delivered.\n* **Success without content**: `data.outputs` is `null` when the target does not\n  exist, or when the result has nothing in it — a search page without cards\n  (`data.meta.count` is `0`, and no details are looked up), or a product without\n  reviews and without a rating summary (`amazon_reviews`). The scraper's\n  `not_found_credits` are charged. A result that lacks what the scraper requires is\n  a failure, not a success without content: a seller page without any usable\n  figure (no seller name, rating, feedback count, period statistics or feedback)\n  answers `502` / `16000` and is not charged.\n* `data.meta` always carries `scraper_id`, `created_at`, `completed_at`,\n  `response_time_ms`, `snapshot_id` (always `null`: scrapers keep no snapshot) and\n  `result.is_stale`; the list scraper `amazon_search` also carries `count`, the\n  number of list items delivered. With `extract_details: true`, `data.meta.details`\n  summarises the detail lookups (`requested`, `succeeded`, `skipped`, `failed` with\n  `key` / `index` / `code`; `reason` when lookups were skipped).\n* With `extract_details: true` (`amazon_search`, whose `outputs` is the array of\n  product cards) every distinct item on the page is looked up — there is **no\n  limit** on the number of items. Each list item gains a `detail` key holding that\n  item's details (filtered to the `amazon_product_detail` fields below), or `null`\n  when its lookup failed, timed out on its own or returned details that do not\n  match the card; the rest of the list is unchanged. A lookup that fails or times\n  out on its own before the call's deadline only leaves that item's `detail` as\n  `null`. If any lookup is still unfinished (or could not be sent) when the whole\n  call reaches its `timeout_ms`, the whole call fails with `502` / `16000` and is\n  not charged.\n\n### Output fields by scraper\n\nThe following fields are returned in `data.outputs` (objects and arrays are\nfiltered to their documented subfields):\n\n| Scraper | `outputs` fields |\n| --- | --- |\n| `amazon_product_detail` | `marketplace`, `asin`, `parent_asin`, `title`, `brand`, `category_path`, `bsr_category`, `root_bsr_category`, `node_id`, `categories`, `image_url`, `images`, `images_count`, `detail_images`, `aplus_images`, `rating`, `ratings_count`, `review_count`, `seller_count`, `bsr_rank`, `has_video`, `videos`, `video_count`, `downloadable_videos`, `has_aplus`, `off_sale`, `price_minor`, `list_price_minor`, `currency_code`, `seller_id`, `seller_name`, `description`, `features`, `product_details`, `product_information`, `variations`, `child_asin`, `variation_count`, `bought_past_month`, `bought_past_month_count`, `discount`, `coupon`, `coupon_value`, `coupon_type`, `unit_price`, `basis_price`, `prices_breakdown`, `sns_price`, `is_available`, `ships_from`, `seller_display_name`, `is_fba`, `is_amazon`, `is_buybox`, `seller_url`, `max_quantity_available`, `delivery`, `zipcode`, `other_sellers_prices`, `bsr_rank_text`, `subcategory_rank`, `badge`, `amazon_choice`, `origin_url`, `category_id`, `parent_category_id`, `parent_title`, `category_name`, `category_level`, `is_leaf`, `language_code`, `item_weight`, `product_dimensions`, `date_first_available`, `online_date`, `online_days`, `model_number`, `manufacturer`, `department`, `upc`, `isbn10`, `country_of_origin`, `ingredients`, `product_description`, `from_the_brand`, `editorial_reviews`, `about_the_author`, `top_review`, `format`, `sustainability_features`, `climate_pledge_friendly`, `plus_content`, `sponsored`, `store_url`, `has_brand_store`, `brand_store_url`, `customers_say`, `platform_product_id`. |\n| `amazon_reviews` | `asin`, `url`, `page`, `review_count`, `reviews` (`review_id`, `rating`, `title`, `author`, `date`, `verified_purchase`, `body`, `helpful_votes`, `variant`, `url`), `rating`, `rating_count`, `rating_distribution`, `has_more`. |\n| `amazon_search` | A list of product cards with `asin`, `url`, `title`, `truncated_bullet_preview`, `image_url`, `images`, `badge`, `badge_type`, `overall_pick`, `recommendation_reasons`, `tags`, `sponsored`, `rating`, `ratings_count`, `bought_past_month`, `bought_past_month_text`, `top_reviewed_for`, `more_buying_choices`, `another_way_to_buy`, `price`, `list_price`, `currency`, `unit_price`, `unit`, `unit_price_text`, `coupon_percent`, `coupon_price`, `coupon_text`, `discount_prices`, `delivery_texts`, `delivery_date`, `ships_by`, `variation_text`. With `extract_details: true`, each card also carries `detail`: the `amazon_product_detail` fields above, or `null`. |\n| `amazon_seller_feedback` | `seller_id`, `storefront_url`, `marketplace`, `seller_name`, `rating`, `feedback_count`, `positive_percent`, `rating_distribution`, `rating_trend`, `feedbacks` (`reviewer`, `rating`, `date`, `text`, `seller_response`), `business_name`, `business_address`, `about`, `business_status`. |\n| `walmart_product` | `url`, `retailer`, `seller_offers`, `sku`, `product_id`, `upc`, `gtin`, `product_name`, `availability_text`, `is_available`, `breadcrumbs`, `category_ids`, `seller_info`, `seller`, `specifications`, `price_range`, `initial_price`, `discount`, `unit_price`, `unit`, `currency`, `price`, `image_urls`, `main_image`, `available_for_delivery`, `available_for_pickup`, `review_count`, `rating`, `review_tags`, `final_price`, `tags`, `videos`, `model`, `categories`, `breadcrumb_text`, `brand_walmart_url`, `condition`, `is_returnable`, `product_identifiers`, `store_name`, `store_location`, `zip_code`, `store_id`, `matched_store_id`, `matched_store_zip_code`, `zipcode_matched`, `rating_count`, `rating_stars`, `customer_reviews`, `top_reviews`, `related_pages`, `variant_attribute`, `variants`, `brand`, `category_path`, `root_category_url`, `category_url`, `category_name`, `root_category_name`, `description`, `short_description`, `free_returns`, `colors`, `sizes`, `other_attributes`, `nutrition_information`, `promotion_fulltext`, `ingredients`, `ingredients_full`, `seller_offer_request_meta`. |\n\n### Billing\n\nCharged the `credits_used` of the response: the scraper's `credits` on success\n(currently 5) — `not_found_credits` (currently 5) for a success without content —\nplus `item_credits` (currently 5) for every item whose details were retrieved.\nExample: 30 items, 28 details retrieved → 5 + 28 × 5 = **145**. Items whose details\nfailed, timed out or were skipped are not charged, and neither are the fetch\nservice's own retries. A failed call (`502` / `16000`, see below) is not charged.\n\nBecause the number of items is not limited, a call with `extract_details: true`\n**starts only when your available credits** (balance minus what your own in-flight\ncalls reserve) **reach the minimum it requires to start** (a start threshold set by\nflowda). Below that it answers `402` / `13003` when the balance itself is short, or\n`429` / `13000` when the balance is enough but reserved by your in-flight calls;\nnothing is sent to the data source and nothing is charged. When flowda cannot\ncomplete this credit check (its credit store is temporarily unavailable), the call\nanswers `503` with code `16010` and `Retry-After` — again nothing is sent and\nnothing is charged. The check reads the JSON body whatever its `Content-Type`, and\nit runs before the input is validated: a call with `extract_details: true` and an\ninvalid `query` (for example a blank string) can get one of these answers instead\nof `400`, and is not charged either way. A call that starts is charged its actual\n`credits_used`, which can exceed the start threshold when many items were enriched\n— the balance may then go below zero. Calls without `extract_details` only need a\npositive balance, like `POST /v1/extract`.\n\n### Limits and failures\n\nOne call has one budget, set by the request's `timeout_ms` (1000–120000, default\n60000) — the default returned by `GET /v1/scrapers/{scraper_id}`. It covers the\nlist **and** every lookup. flowda waits up to 130 seconds, so the data source's own\nlimit is always reached first.\n\n* Any failure on the data source side answers `502` with code `16000`, without\n  `details` and without `Retry-After`, and is not charged: the data source failed,\n  was rate limiting or out of quota, returned a result that fails the pre-delivery\n  check, or the call ran out of its budget — including lookups still pending when\n  the timeout is up. Retry later.\n* A lookup that fails or times out on its own before the budget runs out only\n  leaves that item's `detail` as `null`.\n* The data source never answers `429`; a `429` with code `13000` is flowda's own\n  (your key's rate limit, or the start threshold above).\n\nResults can be fetched again for free with `GET /v1/replay/{request_id}`\n(`data.request_id`).\n",
+        "description": "Runs one published scraper and returns the data source's data filtered to the\ndocumented fields. Requires the `extract` scope.\n\n### Request body\n\nThe body is the scraper's input, exactly as described by `data.data.params_schema`\nof `GET /v1/scrapers/{scraper_id}`; unknown keys (including `type`, and the removed\n`url` and `region` inputs) are rejected.\n\n| Field | Scrapers | Type | Required | Description |\n| --- | --- | --- | --- | --- |\n| `asin` | `amazon_product_details`, `amazon_product_reviews` | string | **yes** | Amazon product id: exactly 10 ASCII letters or digits, leading zeros kept; sent to the data source in upper case. |\n| `query` | `amazon_product_search` | string | **yes** | Search keyword: 1–200 Unicode code points, at least one non-whitespace character, no control characters. Leading, trailing and internal spaces are preserved (not trimmed); a whitespace-only string is rejected. |\n| `seller_id` | `amazon_seller_feedback` | string | **yes** | Amazon seller id: 1–64 ASCII letters or digits, case preserved. |\n| `product_id` | `walmart_product_details` | string | **yes** | Walmart product id: 1–32 ASCII digits, leading zeros kept. |\n| `zipcode` | `walmart_product_details` | string | no | US ZIP code: exactly 5 ASCII digits, leading zeros kept; when sent, the product is fetched for that ZIP code and the matched region/store is returned. |\n| `extract_details` | `amazon_product_search` | boolean | no | Default `false`. When `true`, every item on the search page gets its product details looked up (each distinct ASIN once, no limit on the number of items). A lookup that fails or times out on its own before the call's deadline is delivered as `null`; if any lookup is still unfinished when the whole call reaches `timeout_ms`, the whole call fails (`502` / `16000`, not charged). |\n| `timeout_ms` | all | integer | no | Whole-call timeout in milliseconds: 1000–120000, default 60000. Covers the data source call, retries, every detail lookup, result checking and encoding. |\n\nInput is checked strictly against the scraper's schema. Each of the following\nanswers `400` with code `16002` and a `details` line naming the field (for example\n`The request body is invalid(asin).`); nothing is charged:\n\n* a key not declared for this scraper — including `type`, `url` and `region`;\n* a key sent as an explicit `null` — leave the key out instead;\n* the same key twice, at any depth;\n* a missing required field (`Field \"asin\" is required.`);\n* a value that breaks the field's type, pattern, length or range — for example an\n  `asin` that is not 10 ASCII letters/digits, a `query` that is blank or longer\n  than 200 characters, or a `timeout_ms` outside 1000–120000;\n* a string with leading or trailing white space, except `amazon_product_search.query`\n  which preserves them (a whitespace-only `query` is still rejected).\n\nThe body must be JSON and smaller than 1 MiB: `Content-Type` must be exactly\n`application/json` (a `charset` parameter is fine; `application/jsonx`,\n`application/json-patch+json` and other types are not), and a body of 1 MiB or\nmore is refused. Both answer `400` / `16002` with the reason in `details`\n(`Content-Type must be application/json.` or\n`The request body exceeds the maximum allowed size.`).\n\n### Reading the result\n\nA `200` is always a success (`data.success` is `true`); every failure is reported\nwith an error status (see the responses below).\n\n* `data.outputs` is the data source's data filtered to the documented field list\n  of that scraper (nested objects and arrays are filtered recursively; the fields\n  are listed in the table below). Before delivery the result is checked against\n  the request (for example the product matches the requested ASIN, every search\n  card has an ASIN and a title, a Walmart result matches the requested ZIP code\n  and store); a result that fails the check is not delivered.\n* **Success without content**: `data.outputs` is `null` when the target does not\n  exist, or when the result has nothing in it — a search page without cards\n  (`data.meta.count` is `0`, and no details are looked up), or a product without\n  reviews and without a rating summary (`amazon_product_reviews`). The scraper's\n  `not_found_credits` are charged. A result that lacks what the scraper requires is\n  a failure, not a success without content: a seller page without any usable\n  figure (no seller name, rating, feedback count, period statistics or feedback)\n  answers `502` / `16000` and is not charged.\n* `data.meta` always carries `scraper_id`, `created_at`, `completed_at`,\n  `response_time_ms`, `snapshot_id` (always `null`: scrapers keep no snapshot) and\n  `result.is_stale`; the list scraper `amazon_product_search` also carries `count`, the\n  number of list items delivered. With `extract_details: true`, `data.meta.details`\n  summarises the detail lookups (`requested`, `succeeded`, `skipped`, `failed` with\n  `key` / `index` / `code`; `reason` when lookups were skipped).\n* With `extract_details: true` (`amazon_product_search`, whose `outputs` is the array of\n  product cards) every distinct item on the page is looked up — there is **no\n  limit** on the number of items. Each list item gains a `detail` key holding that\n  item's details (filtered to the `amazon_product_details` fields below), or `null`\n  when its lookup failed, timed out on its own or returned details that do not\n  match the card; the rest of the list is unchanged. A lookup that fails or times\n  out on its own before the call's deadline only leaves that item's `detail` as\n  `null`. If any lookup is still unfinished (or could not be sent) when the whole\n  call reaches its `timeout_ms`, the whole call fails with `502` / `16000` and is\n  not charged.\n\n### Output fields by scraper\n\nThe following fields are returned in `data.outputs` (objects and arrays are\nfiltered to their documented subfields):\n\n| Scraper | `outputs` fields |\n| --- | --- |\n| `amazon_product_details` | `marketplace`, `asin`, `parent_asin`, `title`, `brand`, `category_path`, `bsr_category`, `root_bsr_category`, `node_id`, `categories`, `image_url`, `images`, `images_count`, `detail_images`, `aplus_images`, `rating`, `ratings_count`, `review_count`, `seller_count`, `bsr_rank`, `has_video`, `videos`, `video_count`, `downloadable_videos`, `has_aplus`, `off_sale`, `price_minor`, `list_price_minor`, `currency_code`, `seller_id`, `seller_name`, `description`, `features`, `product_details`, `product_information`, `variations`, `child_asin`, `variation_count`, `bought_past_month`, `bought_past_month_count`, `discount`, `coupon`, `coupon_value`, `coupon_type`, `unit_price`, `basis_price`, `prices_breakdown`, `sns_price`, `is_available`, `ships_from`, `seller_display_name`, `is_fba`, `is_amazon`, `is_buybox`, `seller_url`, `max_quantity_available`, `delivery`, `zipcode`, `other_sellers_prices`, `bsr_rank_text`, `subcategory_rank`, `badge`, `amazon_choice`, `origin_url`, `category_id`, `parent_category_id`, `parent_title`, `category_name`, `category_level`, `is_leaf`, `language_code`, `item_weight`, `product_dimensions`, `date_first_available`, `online_date`, `online_days`, `model_number`, `manufacturer`, `department`, `upc`, `isbn10`, `country_of_origin`, `ingredients`, `product_description`, `from_the_brand`, `editorial_reviews`, `about_the_author`, `top_review`, `format`, `sustainability_features`, `climate_pledge_friendly`, `plus_content`, `sponsored`, `store_url`, `has_brand_store`, `brand_store_url`, `customers_say`, `platform_product_id`. |\n| `amazon_product_reviews` | `asin`, `url`, `page`, `review_count`, `reviews` (`review_id`, `rating`, `title`, `author`, `date`, `verified_purchase`, `body`, `helpful_votes`, `variant`, `url`), `rating`, `rating_count`, `rating_distribution`, `has_more`. |\n| `amazon_product_search` | A list of product cards with `asin`, `url`, `title`, `truncated_bullet_preview`, `image_url`, `images`, `badge`, `badge_type`, `overall_pick`, `recommendation_reasons`, `tags`, `sponsored`, `rating`, `ratings_count`, `bought_past_month`, `bought_past_month_text`, `top_reviewed_for`, `more_buying_choices`, `another_way_to_buy`, `price`, `list_price`, `currency`, `unit_price`, `unit`, `unit_price_text`, `coupon_percent`, `coupon_price`, `coupon_text`, `discount_prices`, `delivery_texts`, `delivery_date`, `ships_by`, `variation_text`. With `extract_details: true`, each card also carries `detail`: the `amazon_product_details` fields above, or `null`. |\n| `amazon_seller_feedback` | `seller_id`, `storefront_url`, `marketplace`, `seller_name`, `rating`, `feedback_count`, `positive_percent`, `rating_distribution`, `rating_trend`, `feedbacks` (`reviewer`, `rating`, `date`, `text`, `seller_response`), `business_name`, `business_address`, `about`, `business_status`. |\n| `walmart_product_details` | `url`, `retailer`, `seller_offers`, `sku`, `product_id`, `upc`, `gtin`, `product_name`, `availability_text`, `is_available`, `breadcrumbs`, `category_ids`, `seller_info`, `seller`, `specifications`, `price_range`, `initial_price`, `discount`, `unit_price`, `unit`, `currency`, `price`, `image_urls`, `main_image`, `available_for_delivery`, `available_for_pickup`, `review_count`, `rating`, `review_tags`, `final_price`, `tags`, `videos`, `model`, `categories`, `breadcrumb_text`, `brand_walmart_url`, `condition`, `is_returnable`, `product_identifiers`, `store_name`, `store_location`, `zip_code`, `store_id`, `matched_store_id`, `matched_store_zip_code`, `zipcode_matched`, `rating_count`, `rating_stars`, `customer_reviews`, `top_reviews`, `related_pages`, `variant_attribute`, `variants`, `brand`, `category_path`, `root_category_url`, `category_url`, `category_name`, `root_category_name`, `description`, `short_description`, `free_returns`, `colors`, `sizes`, `other_attributes`, `nutrition_information`, `promotion_fulltext`, `ingredients`, `ingredients_full`, `seller_offer_request_meta`. |\n\n### Billing\n\nCharged the `credits_used` of the response: the scraper's `credits` on success\n(currently 5) — `not_found_credits` (currently 5) for a success without content —\nplus `item_credits` (currently 5) for every item whose details were retrieved.\nExample: 30 items, 28 details retrieved → 5 + 28 × 5 = **145**. Items whose details\nfailed, timed out or were skipped are not charged, and neither are the fetch\nservice's own retries. A failed call (`502` / `16000`, see below) is not charged.\n\nBecause the number of items is not limited, a call with `extract_details: true`\n**starts only when your available credits** (balance minus what your own in-flight\ncalls reserve) **reach the minimum it requires to start** (a start threshold set by\nflowda). Below that it answers `402` / `13003` when the balance itself is short, or\n`429` / `13000` when the balance is enough but reserved by your in-flight calls;\nnothing is sent to the data source and nothing is charged. When flowda cannot\ncomplete this credit check (its credit store is temporarily unavailable), the call\nanswers `503` with code `16010` and `Retry-After` — again nothing is sent and\nnothing is charged. The check reads the JSON body whatever its `Content-Type`, and\nit runs before the input is validated: a call with `extract_details: true` and an\ninvalid `query` (for example a blank string) can get one of these answers instead\nof `400`, and is not charged either way. A call that starts is charged its actual\n`credits_used`, which can exceed the start threshold when many items were enriched\n— the balance may then go below zero. Calls without `extract_details` only need a\npositive balance, like `POST /v1/extract`.\n\n### Limits and failures\n\nOne call has one budget, set by the request's `timeout_ms` (1000–120000, default\n60000) — the default returned by `GET /v1/scrapers/{scraper_id}`. It covers the\nlist **and** every lookup. flowda waits up to 130 seconds, so the data source's own\nlimit is always reached first.\n\n* Any failure on the data source side answers `502` with code `16000`, without\n  `details` and without `Retry-After`, and is not charged: the data source failed,\n  was rate limiting or out of quota, returned a result that fails the pre-delivery\n  check, or the call ran out of its budget — including lookups still pending when\n  the timeout is up. Retry later.\n* A lookup that fails or times out on its own before the budget runs out only\n  leaves that item's `detail` as `null`.\n* The data source never answers `429`; a `429` with code `13000` is flowda's own\n  (your key's rate limit, or the start threshold above).\n\nResults can be fetched again for free with `GET /v1/replay/{request_id}`\n(`data.request_id`).\n",
         "operationId": "executeScraper",
         "parameters": [
           {
@@ -3766,19 +3766,19 @@
             "application/json": {
               "examples": {
                 "amazonProductDetail": {
-                  "summary": "amazon_product_detail — product detail by ASIN",
+                  "summary": "amazon_product_details — product detail by ASIN",
                   "value": {
                     "asin": "B0CQP17FZW"
                   }
                 },
                 "amazonReviews": {
-                  "summary": "amazon_reviews — product reviews by ASIN",
+                  "summary": "amazon_product_reviews — product reviews by ASIN",
                   "value": {
                     "asin": "B09P1DV7D8"
                   }
                 },
                 "amazonSearch": {
-                  "summary": "amazon_search — with per-item details",
+                  "summary": "amazon_product_search — with per-item details",
                   "value": {
                     "extract_details": true,
                     "query": "wireless mouse"
@@ -3791,7 +3791,7 @@
                   }
                 },
                 "walmartProduct": {
-                  "summary": "walmart_product — with a 5-digit ZIP code",
+                  "summary": "walmart_product_details — with a 5-digit ZIP code",
                   "value": {
                     "product_id": "189797385",
                     "zipcode": "12303"
@@ -3823,7 +3823,7 @@
                           "result": {
                             "is_stale": false
                           },
-                          "scraper_id": "amazon_product_detail",
+                          "scraper_id": "amazon_product_details",
                           "snapshot_id": null
                         },
                         "outputs": {
@@ -3869,7 +3869,7 @@
                           "result": {
                             "is_stale": false
                           },
-                          "scraper_id": "amazon_search",
+                          "scraper_id": "amazon_product_search",
                           "snapshot_id": null
                         },
                         "outputs": [
@@ -3916,7 +3916,7 @@
                           "result": {
                             "is_stale": false
                           },
-                          "scraper_id": "amazon_search",
+                          "scraper_id": "amazon_product_search",
                           "snapshot_id": null
                         },
                         "outputs": null,
@@ -3940,7 +3940,7 @@
                           "result": {
                             "is_stale": null
                           },
-                          "scraper_id": "amazon_product_detail",
+                          "scraper_id": "amazon_product_details",
                           "snapshot_id": null
                         },
                         "outputs": null,

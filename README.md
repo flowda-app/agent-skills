@@ -109,7 +109,7 @@ returns 403 with code `12015` and `data.required_scope` naming the missing scope
 | `flowda-extract` | Read one page as markdown, raw HTML, clean HTML or links, or extract structured JSON fields against a schema or a prompt. |
 | `flowda-search` | Search the web (billed per result), optionally extracting each result inline. |
 | `flowda-map` | List the URLs of a site, with sitemap, domain-filter and limit controls. |
-| `flowda-template` | Run a published Amazon / Walmart US template — product details, search (optionally with every item's details), reviews, seller feedback, Walmart product: list, get (input schema and price), run. |
+| `flowda-template` | Run a published Amazon / Walmart US template — product details, search (optionally with every item's details), reviews, seller feedback, Walmart product details: list, get (input schema and price), run. |
 | `flowda-watch` | Monitor a page on a schedule, receive webhook callbacks or poll, read diffs and check history. |
 
 **Templates run on the `/v1/scrapers` endpoints.** The three template tools keep
@@ -118,17 +118,21 @@ their names and their `{template, params}` shape but now call `GET /v1/scrapers`
 arguments `template` and `template_id` carry what the API calls `scraper_id`: the
 catalogue is `data.scrapers[]`, and a run reports `meta.scraper_id`. Each template
 has its own price (read it with `flowda_templates_get`). The current ids are
-`amazon_product_detail`, `amazon_search`, `amazon_reviews`, `amazon_seller_feedback`
-and `walmart_product`; the older `amazon_product`, `amazon_bestsellers`,
-`walmart_search` and `walmart_category` are gone. Inputs are IDs and keywords, never
-links: `asin` (product detail, reviews), `seller_id` (seller feedback), `query`
-(search, 1–200 code points, spaces kept as sent), `product_id` with an optional
-`zipcode` (Walmart), and on all five an optional `timeout_ms` (1000–120000, default
-60000) for the whole run; the old `url` and `region` inputs are rejected with 400 /
-`16002`. Results carry only each template's documented fields. Listing and
+`amazon_product_details`, `amazon_product_search`, `amazon_product_reviews`,
+`amazon_seller_feedback` and `walmart_product_details` (Amazon Product Details, Amazon
+Product Search, Amazon Product Reviews, Amazon Seller Feedback, Walmart Product
+Details). They replace `amazon_product_detail`, `amazon_search`, `amazon_reviews` and
+`walmart_product`, which now answer 404 / `11004` with no alias
+(`amazon_seller_feedback` kept its id); the older `amazon_product`,
+`amazon_bestsellers`, `walmart_search` and `walmart_category` are gone too. Inputs are
+IDs and keywords, never links: `asin` (product detail, reviews), `seller_id` (seller
+feedback), `query` (search, 1–200 code points, spaces kept as sent), `product_id` with
+an optional `zipcode` (Walmart), and on all five an optional `timeout_ms` (1000–120000,
+default 60000) for the whole run; the old `url` and `region` inputs are rejected with
+400 / `16002`. Results carry only each template's documented fields. Listing and
 describing templates is free; a run is charged its `credits_used`, and a failed run
 (502 / `16000`, also when the run reaches `timeout_ms`) costs nothing. A run of
-`amazon_search` with `extract_details` returns the product cards as an array, bills
+`amazon_product_search` with `extract_details` returns the product cards as an array, bills
 each retrieved detail (a lookup that failed on its own leaves that card's `detail`
 `null`), and only starts once the available credits reach a start threshold set by
 flowda: otherwise it is refused, uncharged, with 402 / `13003`, 429 / `13000`, or
@@ -150,7 +154,7 @@ claude plugin eval . --trust-plugin --ablation none --mocks off
 The suite lives in `evals/` (one directory per case, `case.yaml` + LLM grader) and
 covers routing, platform-failure reporting, no-retry-after-timeout, monitoring
 confirmation, search dictionaries, `request_id` quoting, the template flow, a failed
-template run and map routing. Cases need `FLOWDA_API_KEY` and `--allow-real-servers` when they call the
+template run, a renamed template id and map routing. Cases need `FLOWDA_API_KEY` and `--allow-real-servers` when they call the
 live MCP server; schema-only validation is possible with `--max-cost-usd 0`.
 Results land in `evals/results/`. Details and the full command in
 [evals/README.md](evals/README.md).

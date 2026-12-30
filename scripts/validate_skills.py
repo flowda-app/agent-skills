@@ -9,9 +9,10 @@ Checks, in order:
 5. ``skills/flowda/references/params/`` is exactly what the generator produces;
 6. ``scripts/tool_map.py`` and ``spec/openapi.snapshot.json`` agree — every
    snapshot operation is either a tool or listed in ``UNEXPOSED_OPERATIONS``, and
-   no route in ``RETIRED_ROUTES`` is back in the snapshot — and (when a
-   ``flowda-mcp-service`` checkout is next to this repository) agree with its
-   ``internal/contract/operations.go``;
+   no route in ``RETIRED_ROUTES`` is back in the snapshot, nor an old template id
+   (``RENAMED_TEMPLATE_IDS``, ``RETIRED_TEMPLATE_IDS``) in its template operations
+   — and (when a ``flowda-mcp-service`` checkout is next to this repository)
+   agree with its ``internal/contract/operations.go``;
 7. no file in ``skills/``, ``docs/``, ``evals/``, ``README.md`` or ``llms.txt``
    mentions the route of an operation in ``UNEXPOSED_OPERATIONS`` or a retired
    route in ``RETIRED_ROUTES`` (such as the old ``/v1/scripts`` paths), except
@@ -325,8 +326,9 @@ def check_body_argument_example(spec: dict, op_id: str, operation: dict, argumen
     Such a tool's arguments are the path parameters (under their MCP names from
     ``tool_map.ARGUMENT_NAMES``) plus ``argument`` (the body), for example
     ``{"template": ..., "params": {...}}``. The path parameters are checked here,
-    including their pattern and, for a template, that the id is not one of
-    ``tool_map.RETIRED_TEMPLATE_IDS``; so are the keys the body must not contain
+    including their pattern and, for a template, that the id is neither an old id
+    in ``tool_map.RENAMED_TEMPLATE_IDS`` (the error names its replacement) nor one
+    of ``tool_map.RETIRED_TEMPLATE_IDS``; so are the keys the body must not contain
     (``tool_map.FORBIDDEN_BODY_KEYS``). The body is returned — ``null`` included —
     so the caller can check it against the request-body schema; ``NO_BODY`` means
     there is nothing to check.
@@ -355,7 +357,10 @@ def check_body_argument_example(spec: dict, op_id: str, operation: dict, argumen
         if pattern and isinstance(value[name], str) and not re.search(pattern, value[name]):
             fail(f"{path}.{name}: {value[name]!r} does not match {pattern}")
         is_template = tool_map.GROUP_BY_OPERATION.get(op_id) == "template"
-        if is_template and isinstance(value[name], str) and value[name] in tool_map.RETIRED_TEMPLATE_IDS:
+        if is_template and isinstance(value[name], str) and value[name] in tool_map.RENAMED_TEMPLATE_IDS:
+            fail(f"{path}.{name}: {value[name]!r} is an old template id with no alias; it was renamed to "
+                 f"{tool_map.RENAMED_TEMPLATE_IDS[value[name]]!r} (use a current id from flowda_templates_list)")
+        elif is_template and isinstance(value[name], str) and value[name] in tool_map.RETIRED_TEMPLATE_IDS:
             fail(f"{path}.{name}: {value[name]!r} is a template id of the old catalogue and no longer exists; "
                  "use a current id from flowda_templates_list")
     if argument not in value:
@@ -461,6 +466,21 @@ def check_contract() -> None:
             fail(f"RETIRED_ROUTES[{route!r}] needs a reason")
         if any(re.match(re.escape(route) + ROUTE_END, path) for path in snapshot_paths):
             fail(f"RETIRED_ROUTES lists {route!r}, which is in the snapshot again; remove it")
+    # The template ids follow the snapshot: an old id (renamed or of the old catalogue)
+    # must be gone from the operations behind the template tools, and a new id there.
+    template_words = set(re.findall(r"[A-Za-z0-9_]+", json.dumps(
+        [spec_op["operation"] for op, spec_op in gen_references.collect_operations(spec).items()
+         if tool_map.GROUP_BY_OPERATION.get(op) == "template"],
+        ensure_ascii=False,
+    )))
+    for old, new in sorted(tool_map.RENAMED_TEMPLATE_IDS.items()):
+        if old in template_words:
+            fail(f"RENAMED_TEMPLATE_IDS lists {old!r}, but the snapshot's template operations still use it")
+        if new not in template_words:
+            fail(f"RENAMED_TEMPLATE_IDS renames {old!r} to {new!r}, which the snapshot's template operations "
+                 "never mention")
+    for old in sorted(tool_map.RETIRED_TEMPLATE_IDS & template_words):
+        fail(f"RETIRED_TEMPLATE_IDS lists {old!r}, but the snapshot's template operations still use it")
     if len(tool_map.OPERATION_BY_TOOL) != len(tool_map.OPERATIONS):
         fail("scripts/tool_map.py has duplicate tool names")
 

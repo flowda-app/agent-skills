@@ -135,6 +135,19 @@ RETIRED_TEMPLATE_IDS: frozenset[str] = frozenset(
     {"amazon_product", "amazon_bestsellers", "walmart_search", "walmart_category"}
 )
 
+# Old /v1/scrapers ids -> the ids that replaced them (flowda-web-openapi 5d2c9fb,
+# jdata-api-service d09cfa4). The old ids have no alias (an unknown id answers 404 /
+# 11004), so the flowda_template example must not use one either; amazon_search and
+# walmart_product were also ids of the old template catalogue. amazon_seller_feedback
+# kept its id. validate_skills.py fails when an old id is back in the snapshot's
+# /v1/scrapers operations, or a new one is missing from them.
+RENAMED_TEMPLATE_IDS: dict[str, str] = {
+    "amazon_product_detail": "amazon_product_details",
+    "amazon_search": "amazon_product_search",
+    "amazon_reviews": "amazon_product_reviews",
+    "walmart_product": "walmart_product_details",
+}
+
 
 def argument_name(operation_id: str, parameter: str) -> str:
     """The MCP argument name of a path or query parameter."""

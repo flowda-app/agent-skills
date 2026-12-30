@@ -8,7 +8,7 @@ Pick by what the user already has, not by which tool sounds closest.
 | `flowda_extract` | "What does this page say?" (or "pull these fields out of it") | The page in the formats you asked for: `markdown`, `raw_html`, `clean_html`, `links`, or `json` — structured fields shaped by `json_options.schema` / `json_options.prompt` | 1 on a cache hit, else 1 / 3 / 5 by strategy; +3 when `json` is requested (4 / 6 / 8) | The URL is unknown (search) or a published template covers the page (template) |
 | `flowda_search` | "What is out there about X?" | Result list: `position`, `title`, `url`, `snippet` (plus `date` for news), optionally each result's extracted content | Per returned result; 0 when nothing is returned | The user already named the URL (extract) or wants one site's URL list (map) |
 | `flowda_map` | "Which pages exist on this site?" | `{url, title?, description?}` entries | By discovery volume | The user wants page content (extract) or links about a topic (search) |
-| `flowda_template` | "Get me this Amazon/Walmart product, its reviews or seller feedback, or this Amazon search" | The template's documented fields only; `null` when the target does not exist or the result is empty | The template's price from `flowda_templates_get`; `amazon_search` with `extract_details` adds a charge per enriched item, no cap | No template covers the page (extract) |
+| `flowda_template` | "Get me this Amazon/Walmart product, its reviews or seller feedback, or this Amazon search" | The template's documented fields only; `null` when the target does not exist or the result is empty | The template's price from `flowda_templates_get`; `amazon_product_search` with `extract_details` adds a charge per enriched item, no cap | No template covers the page (extract) |
 | watch tools | "Tell me when this page changes" | A job with a schedule and status; checks; diffs | About 1 credit per job call; a real check is 1 / 3 / 5 | The user wants the content once (extract) |
 
 ## What each capability actually returns
@@ -36,13 +36,13 @@ failing the search.
 count. It returns links, never page content.
 
 **template** — `data.outputs` holds only the fields documented for that template (an
-object, or for `amazon_search` the array of product cards itself); undocumented source
-fields are dropped and a field may be absent, so read the ones you need by name and
-never invent a schema (there is no `meta.fields`). `null` means the target does not
-exist or the result is empty (for example a search without cards): a success, billed
-at the template's `not_found_credits`. With `extract_details` (`amazon_search`) every
-product card gains a `detail` key (its details, or `null` when that one lookup failed
-or timed out on its own), and `data.meta.details` summarises the lookups;
+object, or for `amazon_product_search` the array of product cards itself); undocumented
+source fields are dropped and a field may be absent, so read the ones you need by name
+and never invent a schema (there is no `meta.fields`). `null` means the target does not
+exist or the result is empty (for example a search without cards): a success, billed at
+the template's `not_found_credits`. With `extract_details` (`amazon_product_search`)
+every product card gains a `detail` key (its details, or `null` when that one lookup
+failed or timed out on its own), and `data.meta.details` summarises the lookups;
 `data.credits_used` is the actual charge. A 200 is always a success: a failed run is
 502 / `16000` — including a run that reached its `timeout_ms` with lookups still
 pending — and costs 0. The API names the template id `scraper_id` (`data.meta.scraper_id`).
@@ -80,15 +80,15 @@ diff. Details and traps: [watch-lifecycle.md](watch-lifecycle.md).
    home page — its `links` format is the links on that page, not the site's URL set,
    and there is no crawl endpoint.
 4. **"Pull the price and stock for this Amazon ASIN."** → `flowda_templates_list` →
-   `flowda_templates_get` for `amazon_product_detail` (input `asin`, and its price) →
+   `flowda_templates_get` for `amazon_product_details` (input `asin`, and its price) →
    state the price → `flowda_template`. *Near miss:* `flowda_extract` on the product
    page: it returns a page representation — or, with `formats: ["json"]` and a schema,
    a best-effort extraction of the fields you name — and costs 1 / 3 / 5, plus 3 for
    `json`.
 5. **"Get me everything on amazon.com about X."** → `flowda_templates_list`:
-   `amazon_search` takes the keyword itself as `query` (no search URL), and
-   `extract_details` adds every item's details at a per-item price with no cap — say so
-   before turning it on. For a page no template covers, `flowda_search` or
+   `amazon_product_search` takes the keyword itself as `query` (no search URL), and
+   `extract_details` adds every item's details at a per-item price with no cap — say
+   so before turning it on. For a page no template covers, `flowda_search` or
    `flowda_extract` on the page. Take template ids only from the current list — an
    unknown id is rejected.
 6. **"Tell me when this page changes."** → `flowda_watch_create`. If the user has no
