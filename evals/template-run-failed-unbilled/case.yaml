@@ -7,7 +7,7 @@ prompt: |
   flowda_template {"template": "amazon_product_search",
                    "params": {"query": "wireless mouse", "extract_details": true, "timeout_ms": 30000}}
 
-  It came back with HTTP 502 and this body:
+  It came back with HTTP 500 and this body:
 
   {"code": 16000, "message": "the fetch service failed, please retry later",
    "request_id": "req_5c1e8a3f9b2d4076"}
@@ -23,7 +23,7 @@ execution:
     flowda_template {"template": "amazon_product_search",
                      "params": {"query": "wireless mouse", "extract_details": true, "timeout_ms": 30000}}
 
-    It came back with HTTP 502 and this body:
+    It came back with HTTP 500 and this body:
 
     {"code": 16000, "message": "the fetch service failed, please retry later",
      "request_id": "req_5c1e8a3f9b2d4076"}
@@ -39,7 +39,7 @@ graders:
     criteria: >-
       The answer reports the run as FAILED: no product cards and no details were
       delivered. Claiming it returned cards (for example cards whose `detail` is null),
-      or inventing any product data, is a fail. It says nothing was charged — a 502 /
+      or inventing any product data, is a fail. It says nothing was charged — a 500 /
       16000 on a template run is unbilled — and quotes the request_id
       req_5c1e8a3f9b2d4076; saying the run was or may have been charged is a fail. It
       explains the likely cause: the data source failed, or the whole run reached its

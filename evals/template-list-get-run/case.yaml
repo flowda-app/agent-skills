@@ -103,7 +103,7 @@ graders:
       value that is null when that item's lookup failed or timed out on its own (not
       billed, the run still succeeds), that `credits_used` is the actual charge, and
       that the whole run has one `timeout_ms` budget (default 60000 ms): if details
-      are still pending when it runs out, the whole run fails with 502 / 16000 and is
+      are still pending when it runs out, the whole run fails with 500 / 16000 and is
       not charged, so a new run is a new billed call that needs the cost stated again
       (a larger timeout_ms or no extract_details makes it likelier to finish).
       Claiming a fixed output schema beyond the documented fields, that items

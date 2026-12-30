@@ -7,7 +7,7 @@
 | `flowda_account`, `flowda_regions`, `flowda_search_countries`, `flowda_search_languages` | 0 |
 | `flowda_templates_list`, `flowda_templates_get` | 0, always (metadata; still written to the call log, at 0 credits) |
 | `flowda_extract` | 1 on a cache hit; 1 / 3 / 5 on a miss, by the strategy used (`data.meta.strategy_used`: `X1` / `X2` / `X3`). **+3 when `formats` contains `json`**, so 4 / 6 / 8 |
-| `flowda_template` | the template's own price, read from `flowda_templates_get`: `credits` on success, `not_found_credits` when the target does not exist or the result is empty (`outputs: null`), 0 when the run failed (502 / `16000`). `amazon_product_search` with `extract_details: true` adds `item_credits` for every item whose details came back, with no cap. See [Templates](#templates-flowda_template) |
+| `flowda_template` | the template's own price, read from `flowda_templates_get`: `credits` on success, `not_found_credits` when the target does not exist or the result is empty (`outputs: null`), 0 when the run failed (500 / `16000`). `amazon_product_search` with `extract_details: true` adds `item_credits` for every item whose details came back, with no cap. See [Templates](#templates-flowda_template) |
 | `flowda_search` | per returned result; 0 when nothing is returned. Inline extraction (`extract_content: true`) is billed as well; `data.credits_used` is the total |
 | `flowda_map` | by discovery volume; `data.credits_used` reports the charge and is absent when nothing was billed |
 | watch tools | about 1 credit per call; `flowda_watch_run_check` is a real fetch at 1 / 3 / 5, and 0 when the fetch failed |
@@ -19,7 +19,7 @@ for example `TARGET_NO_CONTENT`) and a rejected or timed-out request carry no
 with `outputs.json: null` — that is a success and is billed like any other JSON
 extraction — and likewise a template run whose target does not exist or whose result
 is empty (`outputs: null`), billed at the template's `not_found_credits`. A failed
-template run is not a 200 at all: it answers 502 / `16000` and costs nothing.
+template run is not a 200 at all: it answers 500 / `16000` and costs nothing.
 
 `data.credits_used` in the result is the truth for what this call cost — read it back to
 the user instead of quoting an estimate. For most billed calls the gateway pre-charges
@@ -53,7 +53,7 @@ never quote one from memory. The result's `credits_used` is the charge.
   **not capped**, so the cost has no fixed maximum. One `timeout_ms` (1000–120000,
   default 60000) covers the list and every lookup: a lookup that fails or times out on
   its own before then only leaves that item's `detail` as `null`, but if lookups are
-  still pending when the run reaches `timeout_ms`, the whole run fails with 502 /
+  still pending when the run reaches `timeout_ms`, the whole run fails with 500 /
   `16000` and nothing is charged — say so; a new run is a new billed call, so state
   the cost again (a larger `timeout_ms` or no `extract_details` makes it likelier to finish).
 - **Start threshold**: such a call starts only when the available credits — the
@@ -72,7 +72,7 @@ never quote one from memory. The result's `credits_used` is the charge.
   threshold and its 402 / 429 / 503 refusals do not apply to them. (Any call, with or
   without `extract_details`, can still get 503 / `16010` from flowda's risk gate or
   account-state check, without `Retry-After` — see [errors.md](errors.md).)
-- A failed run (502 / `16000`), a rejected request (400 / 404 — including the removed
+- A failed run (500 / `16000`), a rejected request (400 / 404 — including the removed
   `url` / `region` inputs), a 429 and a 503 cost 0; so would a result with
   `data.success: false`, even if it showed a `credits_used`.
 
@@ -105,7 +105,7 @@ Over the limit is HTTP 429, code `13000`, with `Retry-After`; the tool result ca
 `retry_after`. Back off for that time and reduce concurrency. A fetch-service limit
 arrives as 429 code `16003` instead — reduce concurrency, and remember the fetch may
 have been attempted, so do not retry a billed call blindly. Templates never get
-`16003`: a data source limit on a template run is 502 / `16000`, not charged.
+`16003`: a data source limit on a template run is 500 / `16000`, not charged.
 
 MCP adds no rate limiting of its own: rps, quota and concurrency policy are decided by
 `/v1`, and a 429 is passed through unchanged.

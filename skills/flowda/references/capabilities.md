@@ -44,7 +44,7 @@ the template's `not_found_credits`. With `extract_details` (`amazon_product_sear
 every product card gains a `detail` key (its details, or `null` when that one lookup
 failed or timed out on its own), and `data.meta.details` summarises the lookups;
 `data.credits_used` is the actual charge. A 200 is always a success: a failed run is
-502 / `16000` — including a run that reached its `timeout_ms` with lookups still
+500 / `16000` — including a run that reached its `timeout_ms` with lookups still
 pending — and costs 0. The API names the template id `scraper_id` (`data.meta.scraper_id`).
 
 **watch** — a job object (`job_id`, `status`, `schedule`, `next_run_at`,

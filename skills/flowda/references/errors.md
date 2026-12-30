@@ -3,11 +3,13 @@
 Two layers can fail, and you must check both:
 
 1. **The flowda envelope** — non-zero `code` with an HTTP status (401/402/403/404/405/
-   409/429/500/502/503/504). The tool returns `ok: false` with `code`, `message`,
-   `request_id`, and `details` for the codes marked below.
+   409/429/500/503). The tool returns `ok: false` with `code`, `message`,
+   `request_id`, and `details` for the codes marked below. Read the `code`, not the
+   status: 500 covers `10000`, `14000`, `16000`, `16001` and `16009`. flowda itself
+   does not answer 502 or 504; one of those comes from a proxy or CDN in front of it.
 2. **The fetch platform** — HTTP 200, outer `code: 0`, but `data.success: false` with a
    platform `code` (`TARGET_…`, `UNKNOWN_ERROR`, …). This is a failure, not a
-   successful fetch. (Templates never fail this way: a failed run is 502 / `16000`.)
+   successful fetch. (Templates never fail this way: a failed run is 500 / `16000`.)
 
 A 2xx capability response **without** `data.success` is also treated as a failure by
 the MCP layer: that shape means a proxy, a misrouted base URL or a dropped body.
@@ -30,10 +32,10 @@ Only `flowda_account` and the three dictionaries legitimately omit the field.
 | `13002` | 402 | Daily quota exhausted | Stop for the day; the quota resets at UTC midnight. `details` shows the limit | No — not until the next UTC day |
 | `13003` | 402 | Credits exhausted — or, for a template run with `extract_details`, the available credits are below its start threshold | Tell the user; `details` gives the balance and when the period ends (`X-Credits-Period-End`). Below the start threshold, `details` says only this run with `extract_details` was refused: calls without `extract_details` are not affected, so the same run without it may still go through | No — nothing ran |
 | `14000` | 500 | Storage unavailable | Report it; contact flowda if it persists | Transient, but never blind |
-| `16000` | 502 | The fetch service failed. For a template run it is every data-source failure (also its rate limit or quota), a result that failed the template's check, and a run that reached its `timeout_ms` — with `extract_details`, also lookups still pending at that deadline; no `details`, no `Retry-After`, and not charged | Report it with the `request_id`. A template run can be offered again later as a new billed run (state the cost again); with `extract_details`, a larger `timeout_ms` (up to 120000) or no details makes it likelier to finish | Transient, but never blind |
-| `16001` | 504 | The fetch service did not answer in time | Report it; the fetch may already have run and been billed | No blind retry |
+| `16000` | 500 | The fetch service failed. For a template run it is every data-source failure (also its rate limit or quota), a result that failed the template's check, and a run that reached its `timeout_ms` — with `extract_details`, also lookups still pending at that deadline; no `details`, no `Retry-After`, and not charged | Report it with the `request_id`. A template run can be offered again later as a new billed run (state the cost again); with `extract_details`, a larger `timeout_ms` (up to 120000) or no details makes it likelier to finish | Transient, but never blind |
+| `16001` | 500 | The fetch service did not answer in time | Report it; the fetch may already have run and been billed | No blind retry |
 | `16002` | 400 | The fetch service rejected the request | Fix what `details` names. For extract: `EXTRACTION_SELECTION_EMPTY` (`exclude_tags` removed all body text) or `EXTRACTION_OUTPUT_TOO_LARGE` (reduce `formats`); for `formats: ["json"]` also `JSON_OPTIONS_MISSING` (`json_options` omitted, or neither `schema` nor `prompt` had content) and `JSON_SCHEMA_INVALID` (the schema was rejected — the message names the position). For templates: the input does not fit the template's `params_schema` — `details` names the field, for example `The request body is invalid(asin).`; the removed `url` and `region` inputs, `type`, an explicit `null` and a duplicate key are rejected the same way | No — fix the request |
-| `16003` | 429 | The fetch service is rate limiting (not on template runs: there it is 502 / `16000`) | Reduce concurrency and back off. The fetch may have been attempted, so confirm before retrying a billed call | Transient, but never blind |
+| `16003` | 429 | The fetch service is rate limiting (not on template runs: there it is 500 / `16000`) | Reduce concurrency and back off. The fetch may have been attempted, so confirm before retrying a billed call | Transient, but never blind |
 | `16004` | 402 | The fetch service has no credits left | Contact flowda to top up; retrying cannot help | No |
 | `16005` | 503 | The fetch service is unreachable | Report it with the `request_id` | Transient, but never blind |
 | `16006` | 400 | `webhook_url` rejected | Fix the URL: it must be a public host on port 80 or 443 (production requires https); `details` explains. Or omit `webhook_url` and poll instead. See [watch-lifecycle.md](watch-lifecycle.md) | No |
@@ -95,7 +97,7 @@ warning, and never present it as a failed fetch or retry it as one. The two real
 **template**: none. A template run never answers HTTP 200 with `data.success: false`:
 a failure of the data source (including its rate limit or daily quota), a result that
 fails the template's check before delivery, and a run that reaches its `timeout_ms`
-all answer 502 / `16000` without `details`, and none of them is billed. A target that
+all answer 500 / `16000` without `details`, and none of them is billed. A target that
 does not exist, or a result with nothing in it, is **not** a failure: it is a success
 with `outputs: null`, billed at the template's `not_found_credits`. With
 `extract_details`, an item whose lookup failed or timed out on its own before the run's
@@ -103,7 +105,7 @@ deadline does not fail the run either: its `detail` is `null` and
 `data.meta.details.failed[]` names a code per item (`INTERNAL_ERROR`,
 `TARGET_NOT_FOUND`, `TARGET_TIMEOUT`, `ITEM_KEY_MISSING` or `ATTACH_CONFLICT`) — report
 those as missing details, not as errors. But if lookups are still pending when the run
-reaches its `timeout_ms`, the whole run fails with 502 / `16000`, uncharged.
+reaches its `timeout_ms`, the whole run fails with 500 / `16000`, uncharged.
 
 **map**: `INVALID_REQUEST`, `INVALID_API_KEY`, `INSUFFICIENT_CREDITS`,
 `RATE_LIMITED`, `INTERNAL_ERROR`, `TARGET_ALL_ENGINES_FAILED`, `TARGET_TIMEOUT`,

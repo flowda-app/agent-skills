@@ -120,7 +120,7 @@ The charge is the `credits_used` of a successful run, nothing else:
 
 - a success costs `credits`; `outputs: null` (target missing, or nothing in the
   result such as a search without cards) costs `not_found_credits`;
-- a failed run (502 / `16000`) or a refused request costs 0 — and a result with
+- a failed run (500 / `16000`) or a refused request costs 0 — and a result with
   `data.success: false` is a failure, unbilled even if it shows a `credits_used`;
 - `amazon_product_search` with `extract_details: true` adds `item_credits` for every
   item whose details came back (`data.meta.details.succeeded`); items without details
@@ -152,7 +152,7 @@ was briefly unavailable). Nothing ran or was charged. The threshold is no cap.
 
 ## When it fails
 
-- 502 / `16000` (no `details`, no `Retry-After`): the data source failed or was rate
+- 500 / `16000` (no `details`, no `Retry-After`): the data source failed or was rate
   limiting, its result failed the template's check, or the run reached `timeout_ms` —
   with `extract_details`, also when lookups were still pending then. Not charged: say
   so, and offer a new run later (cost gate again); for a big search with details,

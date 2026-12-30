@@ -131,7 +131,7 @@ an optional `zipcode` (Walmart), and on all five an optional `timeout_ms` (1000â
 default 60000) for the whole run; the old `url` and `region` inputs are rejected with
 400 / `16002`. Results carry only each template's documented fields. Listing and
 describing templates is free; a run is charged its `credits_used`, and a failed run
-(502 / `16000`, also when the run reaches `timeout_ms`) costs nothing. A run of
+(500 / `16000`, also when the run reaches `timeout_ms`) costs nothing. A run of
 `amazon_product_search` with `extract_details` returns the product cards as an array, bills
 each retrieved detail (a lookup that failed on its own leaves that card's `detail`
 `null`), and only starts once the available credits reach a start threshold set by
