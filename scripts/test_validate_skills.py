@@ -359,9 +359,15 @@ class ErrorFactsTest(unittest.TestCase):
     """check_error_facts keeps error statuses and billing in step with the snapshot."""
 
     STATUS, UNBILLED = validate_skills.spec_error_facts(SPEC)
+    COSTS_SOMETHING = "says the call costs something"
 
     def scan(self, text: str) -> list[str]:
         return problems(validate_skills.scan_error_facts, text, "doc.md", self.STATUS, self.UNBILLED)
+
+    def assertCostClaim(self, text: str) -> None:
+        found = self.scan(text)
+        self.assertEqual(len(found), 1, f"{text!r}: {found}")
+        self.assertIn(self.COSTS_SOMETHING, found[0])
 
     def table_problems(self, errors_text: str) -> list[str]:
         """Run the whole check with errors.md replaced by ``errors_text``; keep its own problems."""
@@ -379,6 +385,9 @@ class ErrorFactsTest(unittest.TestCase):
     def errors_md(self) -> str:
         return validate_skills.read_text(validate_skills.REPO / validate_skills.ERRORS_REFERENCE)
 
+    def row(self, code: str) -> str:
+        return next(line for line in self.errors_md().split("\n") if line.startswith(f"| `{code}` |"))
+
     def test_snapshot_facts(self):
         # SC-04: 16000 / 16001 answer 500, and the snapshot says both are not billed.
         self.assertEqual(self.STATUS["16000"], "500")
@@ -388,20 +397,49 @@ class ErrorFactsTest(unittest.TestCase):
     def test_repository_passes(self):
         self.assertEqual(problems(validate_skills.check_error_facts), [])
 
+    # --- the envelope table in errors.md ---------------------------------------------------
+
     def test_16001_row_claiming_billing_fails(self):
         # The wording before the fix (errors.md:36 at d5fa42f).
         old_row = ("| `16001` | 500 | The fetch service did not answer in time | Report it; the fetch may "
                    "already have run and been billed | No blind retry |")
-        text = self.errors_md()
-        current = next(line for line in text.split("\n") if line.startswith("| `16001` |"))
-        found = self.table_problems(text.replace(current, old_row))
+        found = self.table_problems(self.errors_md().replace(self.row("16001"), old_row))
         self.assertTrue(any("16001 is not billed; its row must say so" in p for p in found), found)
-        self.assertTrue(any("may have been billed next to 16001" in p for p in found), found)
+        self.assertTrue(any(self.COSTS_SOMETHING in p and "16001" in p for p in found), found)
 
     def test_row_status_must_follow_the_snapshot(self):
         text = self.errors_md().replace("| `16001` | 500 |", "| `16001` | 504 |")
         found = self.table_problems(text)
         self.assertTrue(any("code 16001 is listed as HTTP 504, the snapshot says 500" in p for p in found), found)
+
+    def test_deleted_row_fails(self):
+        for code in ("16000", "16001"):
+            with self.subTest(code=code):
+                text = self.errors_md().replace(self.row(code) + "\n", "")
+                self.assertNotIn(f"| `{code}` |", text)
+                found = self.table_problems(text)
+                self.assertEqual(found, [f"{validate_skills.ERRORS_REFERENCE}: the envelope table has no row for "
+                                         f"{code} (HTTP 500, not billed in the snapshot)"])
+
+    def test_every_5xx_and_unbilled_code_needs_a_row(self):
+        required = {code for code, http in self.STATUS.items() if http.startswith("5")} | self.UNBILLED
+        self.assertLessEqual({"10000", "14000", "16000", "16001", "16009", "16010"}, required)
+        text = self.errors_md()
+        for code in sorted(required):
+            with self.subTest(code=code):
+                found = self.table_problems(text.replace(self.row(code) + "\n", ""))
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(f"has no row for {code} (HTTP {self.STATUS[code]}", found[0])
+
+    def test_row_with_a_cost_claim_fails(self):
+        for cell in ("Report it; it may cost credits", "Costs 1 credit", "Report it; it can incur a charge"):
+            with self.subTest(cell=cell):
+                row = f"| `16001` | 500 | The fetch service did not answer in time; not charged | {cell} | No |"
+                found = self.table_problems(self.errors_md().replace(self.row("16001"), row))
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(self.COSTS_SOMETHING, found[0])
+
+    # --- status / code pairs ---------------------------------------------------------------
 
     def test_old_status_pairs_fail(self):
         for text in ("a failed run is 502 / `16000`.", "| 502, code `16000` on `flowda_template` | x |",
@@ -414,26 +452,74 @@ class ErrorFactsTest(unittest.TestCase):
     def test_current_status_pairs_pass(self):
         self.assertEqual(self.scan("a failed run is 500 / `16000`; 503 / `16010`; 400, code `16002`."), [])
 
-    def test_possibly_billed_next_to_an_unbilled_code_fails(self):
+    # --- billing claims next to an unbilled code ---------------------------------------------
+
+    def test_cost_claims_in_every_form_fail(self):
+        # One verb / noun family per group, each in several tenses, modals and word orders,
+        # so the check is not tied to one sentence.
+        subjects = ("`16001`", "A 500 / `16001`", "On `16001` the call", "A `16xxx` failure")
+        predicates = (
+            # bill
+            "may have been billed", "might already have been billed", "could still be billed", "is billed",
+            "was billed", "gets billed", "is billable", "will be billed again", "bills 2 credits",
+            "may already have run and been billed",
+            # charge
+            "may be charged", "can still get charged", "was charged", "charges you", "charges the account",
+            "is chargeable", "carries a charge",
+            # cost
+            "may cost credits", "could still cost credits", "costs 1 credit", "costs 0.5 credits",
+            "can cost you credits", "may cost money", "would cost a credit",
+            # incur / fee
+            "can incur a charge", "incurs fees", "incurred a fee", "may incur charges", "triggers a fee",
+            "results in billing", "leads to a charge",
+            # credits used / deducted
+            "uses 1 credit", "consumes credits", "spends 5 credits", "takes credits", "deducts credits",
+            "debits 1 credit",
+        )
+        for subject in subjects:
+            for predicate in predicates:
+                with self.subTest(text=f"{subject} {predicate}."):
+                    self.assertCostClaim(f"{subject} {predicate}.")
+
+    def test_cost_claim_with_credits_as_subject_fails(self):
+        for text in ("On `16001` credits are deducted.", "After `16000`, credits still get used.",
+                     "For `16001` your credits were charged."):
+            with self.subTest(text=text):
+                self.assertCostClaim(text)
+
+    def test_cost_claim_in_a_later_clause_fails(self):
+        # Saying "not billed" once does not cover a claim about the same call later on.
         for text in (
-            "On `16001` the fetch may already have run and been billed.",
-            "A `16xxx` code comes from the fetch service, which may already have run the fetch and billed it.",
             "`16000` is not billed, but the call might have been charged.",
+            "`16001` is not billed, but it may cost credits.",
+            "`16001` is uncharged; however the call costs 1 credit.",
+            "`16001`: nothing was charged, and it may still incur a fee.",
+            "`16001` may be billed again.",
         ):
+            with self.subTest(text=text):
+                self.assertCostClaim(text)
+
+    def test_billing_without_saying_unbilled_fails(self):
+        for text in ("After `16001`, check how much was billed in the console.",
+                     "After `16001`, look up the billing record.", "`16001` and the cost of the call."):
             with self.subTest(text=text):
                 found = self.scan(text)
                 self.assertEqual(len(found), 1, found)
-                self.assertIn("may have been billed", found[0])
-
-    def test_billing_without_saying_unbilled_fails(self):
-        found = self.scan("After `16001`, check how much was billed.")
-        self.assertEqual(len(found), 1, found)
-        self.assertIn("without saying it is not billed", found[0])
 
     def test_unbilled_wordings_pass(self):
         for text in (
             "`16001` is not charged.",
+            "`16001` is not billed.",
             "500 / `16000`, uncharged.",
+            "`16001`: nothing was charged.",
+            "`16001` costs nothing.",
+            "`16001` costs 0.",
+            "`16001` costs 0 credits.",
+            "`16001` costs no credits.",
+            "`16001` does not cost credits.",
+            "`16001` does not incur a charge.",
+            "`16001` takes no credits.",
+            "`16001` is free of charge.",
             "| 503, code `16010` | nothing ran or was charged | retry |",
             "all answer 500 / `16000`, and none of them is billed.",
             "A run that fails (500 / `16000`) costs nothing.",
@@ -441,18 +527,41 @@ class ErrorFactsTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(self.scan(text), [])
 
+    def test_claims_about_another_call_pass(self):
+        for text in (
+            "| 500, code `16000` | Not charged | Report it; a new run is billed again |",
+            "A failed run (500 / `16000`) costs nothing; a successful run is charged its `credits_used`.",
+            "Listing is free; a run is charged its `credits_used`, and a failed run (500 / `16000`) costs nothing.",
+            "`16001` is not charged: a retry is a new call, billed again when it succeeds.",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(self.scan(text), [])
+
     def test_timeout_without_a_code_is_not_checked(self):
         # A timeout with no envelope really is unknown; only a named unbilled code is held to the snapshot.
         self.assertEqual(self.scan("After a timeout the call may already have been billed."), [])
+        self.assertEqual(self.scan("After a timeout the call may cost credits."), [])
 
     def test_codes_in_other_units_do_not_leak(self):
-        text = "| `16001` | 500 | Not charged | x |\n| `13004` | 429 | The call may have been billed | x |\n"
+        text = "| `16001` | 500 | Not charged | x |\n| `13004` | 429 | The call may cost credits | x |\n"
         self.assertEqual(self.scan(text), [])
         self.assertEqual(self.scan("- `16000` is not billed.\n- A timeout may have been billed.\n"), [])
 
-    def test_eval_counter_example_is_skipped(self):
+    def test_link_targets_are_not_billing_words(self):
+        self.assertEqual(self.scan("| 429 `13000` / `16003` | `references/costs-and-limits.md` |"), [])
+        self.assertEqual(self.scan("See [the limits](references/costs-and-limits.md) for `16001`."), [])
+
+    def test_eval_counter_example_clause_is_skipped(self):
         text = "It says 500 / 16000 is unbilled; saying the run may have been charged is a fail."
         self.assertEqual(self.scan(text), [])
+        text = "500 / 16000 is unbilled, and claiming it may cost credits is a fail."
+        self.assertEqual(self.scan(text), [])
+
+    def test_counter_example_does_not_hide_the_rest_of_the_sentence(self):
+        # Only the quoted wrong answer is skipped; a real claim in the same sentence still fails.
+        self.assertCostClaim("500 / 16000 may cost credits; saying otherwise is a fail.")
+        self.assertCostClaim("`16001` is billed, and saying the run was free is a fail.")
+        self.assertCostClaim("`16001` may cost credits. Missing the request_id is a fail.")
 
     def test_line_number_is_reported(self):
         found = self.scan("intro\n\nA first sentence.\nThen `16001` may have been billed.\n")

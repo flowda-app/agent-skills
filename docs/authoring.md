@@ -202,16 +202,24 @@ claude plugin validate . --strict          # Claude Code's own plugin/skills val
   closed, is nested, or mentions no such route fails too, so the allowances do not
   outlive their reason.
 - an error code's facts drift from the snapshot (the error-code table in
-  `info.description` and the descriptions that say "not billed" / "nothing was
-  charged"): a row of the envelope table in `skills/flowda/references/errors.md` has
-  another HTTP status than the snapshot, or is for a 5xx code the snapshot says is not
-  billed (today `16000` and `16001`) and does not say so; or a sentence, list item or
-  table row in the files above quotes a status with a code (`` 500 / `16000` ``,
-  `` 500, code `16000` ``) that the snapshot answers differently, or names a code the
-  snapshot says is not billed (or `16xxx`) and either hedges that the call could still
-  cost credits or mentions billing without saying it is unbilled. A timeout with no
-  envelope is not a code and stays "outcome unknown"; an eval grader sentence that
-  ends "… is a fail" quotes a wrong answer and is skipped.
+  `info.description`, and the codes its descriptions call "not billed" or "nothing
+  was charged" — today `13000`, `13003`, `16000`, `16001`, `16002` and `16010`):
+  - the envelope table in `skills/flowda/references/errors.md` has no row for a 5xx
+    code or for a code the snapshot calls unbilled, a row gives another HTTP status
+    than the snapshot, or the row of a 5xx unbilled code (`16000`, `16001`) does not
+    say it is not charged;
+  - a sentence, list item or table row in the files above quotes a status with a code
+    (`` 500 / `16000` ``, `` 500, code `16000` ``) that the snapshot answers
+    differently;
+  - a sentence, list item or table row names such a code (or `16xxx`) and claims the
+    failure costs something — any form of bill / charge / cost / fee / incur / deduct
+    / debit, or a number of credits used, spent or taken — or uses billing words
+    without saying the failure is unbilled. A claim its own clause negates ("does not
+    cost", "costs no credits") is fine, and so is a clause about another call ("a new
+    run is billed again", "a successful run is charged") that names none of those
+    codes. A timeout with no envelope is not a code and stays "outcome unknown"; in an
+    eval grader, the clause that quotes a wrong answer ("saying … is a fail") is left
+    out of this check, the rest of its sentence is not.
 
 ## 7. When the API changes
 

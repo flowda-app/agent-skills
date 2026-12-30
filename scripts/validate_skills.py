@@ -19,11 +19,12 @@ Checks, in order:
    inside an ``allow-unexposed-routes`` block, and every such block's markers are
    well formed;
 8. error-code facts follow the snapshot: the envelope table in
-   ``skills/flowda/references/errors.md`` and every "status / `code`" pair in the
-   scanned files carry the status the snapshot's error-code table gives, a 5xx code
-   the snapshot says is not billed (``16000`` / ``16001``) is marked unbilled in that
-   table, and no sentence that names a code the snapshot says is not billed (or
-   ``16xxx``) claims it may have been billed;
+   ``skills/flowda/references/errors.md`` has a row for every 5xx code and every code
+   the snapshot says is not billed, with the snapshot's HTTP status, and the row of a
+   5xx unbilled code (``16000`` / ``16001``) says it is not charged; every "status /
+   `code`" pair in the scanned files carries the snapshot's status; and no sentence
+   that names an unbilled code (or ``16xxx``) claims the failure costs something, in
+   any form of bill / charge / cost / fee / incur / deduct or credits used;
 9. plugin manifests and eval case files are present and well formed.
 
 Run it before every release:
@@ -86,24 +87,88 @@ ERRORS_ROW_RE = re.compile(r"^\|[ \t]*`(\d{5})`[ \t]*\|[ \t]*(\d{3})[ \t]*\|.*$"
 STATUS_CODE_PAIR_RE = re.compile(r"(?<![\w.])([1-5]\d{2})(?:[ \t]*/[ \t]*|,[ \t]*code[ \t]+)`?(1\d{4})`?(?![\w.])")
 ERROR_CODE_RE = re.compile(r"(?<![\w.])(1\d{4})(?![\w.])")
 CODE_FAMILY_RE = re.compile(r"(?<![\w.])(1\d)xxx(?![\w.])")  # "16xxx" names every 16000-16999 code
-BILLING_RE = re.compile(r"\b(?:billed|charged)\b", re.I)
-UNBILLED_RE = re.compile(
+# Reading "not billed" out of the snapshot: only the plain statements, so a code joins the
+# unbilled set only when a description says so outright.
+SPEC_UNBILLED_RE = re.compile(
     r"\bnot (?:billed|charged)\b|\bunbilled\b|\buncharged\b|\bnever (?:billed|charged)\b"
     r"|\bnothing\b(?:[ \t]+[\w-]+){0,3}?[ \t]+(?:billed|charged)\b"  # "nothing ran or was charged"
-    r"|\bnone of (?:them|these) (?:is|are) (?:billed|charged)\b|\bcosts? (?:nothing|0)\b",
+    r"|\bnone of (?:them|these) (?:is|are) (?:billed|charged)\b|\bcosts? (?:nothing\b|0(?:\.0+)?(?!\.?\d))",
     re.I,
 )
-# A claim that a call may have been billed: wrong next to a code the snapshot says is not
-# billed, even in a sentence that also says "not billed".
-POSSIBLY_BILLED_RE = re.compile(
-    r"\b(?:may|might|could)(?:[ \t]+(?:already|still|well))?(?:[ \t]+have)?(?:[ \t]+run[ \t]+and)?"
-    r"(?:[ \t]+(?:been|be))?[ \t]+(?:billed|charged)\b|\bbilled it\b",
+# Prose that says a call costs nothing: the snapshot's wordings and their usual variants.
+UNBILLED_RE = re.compile(
+    SPEC_UNBILLED_RE.pattern
+    + r"|\bnot (?:be |been )?(?:billed|charged|deducted|debited)\b|\bnothing\b(?:[ \t]+[\w-]+){0,3}?[ \t]+"
+    r"(?:deducted|debited|taken)\b|\b(?:does not|doesn't|do not|don't|did not|didn't|will not|won't) "
+    r"(?:cost|charge|bill|incur)\b|\bno (?:charge|fee|cost|credits?)\b|\b(?:0|zero) credits?\b"
+    r"|\bcosts? (?:no|zero)\b|\bfree of charge\b|\bwithout (?:a |any )?(?:charge|fee|cost)\b",
     re.I,
 )
+# Any billing vocabulary: bill / charge / cost / fee / pay / deduct / debit / incur, every form.
+BILLING_RE = re.compile(
+    r"\b(?:bill(?:s|ed|ing|able)?|charg(?:e|es|ed|ing|eable)|cost(?:s|ing|ly)?|fees?"
+    r"|pa(?:y|ys|id|ying|yment)|deduct(?:s|ed|ing|ion)?|debit(?:s|ed|ing)?|incur(?:s|red|ring)?)\b",
+    re.I,
+)
+# A claim that the call costs something. Each one is wrong next to a code the snapshot says
+# is not billed, even in a sentence that also says "not billed" about something else — unless
+# its own clause negates it ("nothing was charged", "costs no credits", "does not cost").
+_WORDS = r"(?:[ \t]+[\w'`-]+){0,3}?"
+_NONZERO = r"(?!0(?:\.0+)?(?![\d.]))\d+(?:\.\d+)?\b"
+_AMOUNT = r"(?:" + _NONZERO + r"|credits?\b|money\b|a[ \t]+(?:fee|charge|credit)\b)"
+CHARGE_CLAIM_RE = re.compile(
+    "|".join((
+        # "may have been billed", "could still be charged", "can charge", "will bill"
+        r"\b(?:may|might|could|can|will|would)(?:[ \t]+(?:already|still|well|also|then|again|even))*"
+        r"(?:[ \t]+have)?(?:[ \t]+run[ \t]+and)?(?:[ \t]+(?:been|be|get|got))?[ \t]+"
+        r"(?:billed|charged|debited|deducted|bill|charge|debit|deduct)\b",
+        # "is billed", "was charged", "gets debited", "are billable"
+        r"\b(?:is|are|was|were|gets?|got|being|been)(?:[ \t]+(?:still|also|always|then|already|again|actually"
+        r"|really|fully|partly|partially))*[ \t]+(?:billed|charged|debited|deducted|billable|chargeable)\b",
+        # "costs 1 credit", "may cost credits", "could still cost credits", "cost you 5"
+        rf"\bcost(?:s|ing)?\b{_WORDS}[ \t]+{_AMOUNT}",
+        # "incur a charge", "triggers a fee", "results in billing", "leads to a cost"
+        r"\b(?:incur(?:s|red|ring)?|trigger(?:s|ed|ing)?|results?[ \t]+in|leads?[ \t]+to|carr(?:y|ies|ied))\b"
+        r"(?:[ \t]+[\w'-]+){0,2}?[ \t]+(?:charges?|fees?|costs?|billing|a[ \t]+bill)\b",
+        # "uses 1 credit", "deducts credits", "spends 5 credits", "takes credits"
+        r"\b(?:uses?|used|using|consumes?|consumed|consuming|spends?|spent|spending|takes?|took|taken"
+        rf"|deducts?|deducted|debits?|debited|subtracts?|subtracted){_WORDS}[ \t]+credits?\b",
+        # "credits are deducted", "credits get used"
+        r"\bcredits?\b(?:[ \t]+[\w'-]+){0,2}?[ \t]+(?:deducted|debited|taken|used|spent|consumed|charged|billed)\b",
+        # "billed it", "charges you", "charged for it", "bills 5 credits"
+        r"\b(?:bill(?:s|ed)?|charge[sd]?)[ \t]+(?:it|them|you|the[ \t]+(?:user|account|caller)|for\b"
+        r"|" + _NONZERO + r")",
+    )),
+    re.I,
+)
+NEGATION_RE = re.compile(
+    r"\b(?:not|no|never|nothing|none|without|zero|neither|nor|free)\b|n't\b|(?<![\d.])0(?:\.0+)?(?![\d.])", re.I
+)
+# Where a claim's clause starts: a negation before this point is about something else.
+CLAUSE_BREAK_RE = re.compile(r"[,;:()|\u2014\u2013]|\s-\s|\b(?:but|and|while|whereas|although|though|yet)\b", re.I)
+# A claim in a clause of its own that is about another call ("a new run is billed again",
+# "a successful run is charged") does not contradict the failure the code names. In the
+# code's own clause it always counts: "16001 may be billed again" is still wrong.
+OTHER_CALL_RE = re.compile(
+    r"\b(?:new|another|second|next|repeat(?:s|ed)?|retr(?:y|ies|ied|ying)|again|re-?runs?"
+    r"|success(?:ful|fully)?|succeed(?:s|ed)?)\b",
+    re.I,
+)
+# A hedged claim ("may cost credits") is never a contrast with another call: it counts.
+MODAL_RE = re.compile(r"\b(?:may|might|could|can|will|would)\b", re.I)
+# A claim whose subject points back at the failed call ("but it was charged", "the call costs").
+ANAPHORA_RE = re.compile(r"\b(?:it|they|this|that|these|those|the[ \t]+(?:call|run|fetch|request|check|failure))\b", re.I)
+# Not prose: a link target or a code span that is not an error code ("costs-and-limits.md").
+NOT_PROSE_RE = re.compile(r"\]\([^)\s]*\)|`[^`\n]*`")
 SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+(?=[^a-z\s])")
-# An eval grader spells out wrong answers ("saying the run may have been charged is a fail");
-# such a sentence quotes the claim to reject it, so the billing check skips it.
-COUNTER_EXAMPLE_RE = re.compile(r"\b(?:is|are) a fail\b", re.I)
+# An eval grader spells out wrong answers ("saying the run may have been charged is a fail").
+# That clause quotes the claim to reject it, so it is cut out before the billing check; the
+# rest of the sentence is still checked.
+COUNTER_EXAMPLE_RE = re.compile(
+    r"\b(?:saying|claiming|stating|suggesting|implying|answering|endorsing|treating|presenting|calling"
+    r"|reporting|telling)\b[^.;:]*?\b(?:is|are)[ \t]+a[ \t]+fail\b",
+    re.I,
+)
 # A deliberate mention (a migration note, an eval's counter-example) goes between a
 # start and an end marker, each a whole line. Markdown and the other non-YAML files
 # use a complete HTML comment, "<!-- allow-unexposed-routes:start -->"; YAML files use
@@ -764,7 +829,7 @@ def spec_error_facts(spec: dict) -> tuple[dict[str, str], set[str]]:
     unbilled: set[str] = set()
     for text in spec_strings(spec):
         for _line, unit in prose_units(text):
-            if not unit.startswith("|") and UNBILLED_RE.search(unit):
+            if not unit.startswith("|") and SPEC_UNBILLED_RE.search(unit):
                 unbilled.update(ERROR_CODE_RE.findall(unit))
     return status, unbilled & set(status)
 
@@ -777,14 +842,57 @@ def scan_error_facts(text: str, where: str, status: dict[str, str], unbilled: se
                 fail(f"{where}:{line}: quotes {http} / {code}, but the snapshot answers {code} with HTTP "
                      f"{status[code]}")
         named = sorted(codes_named(unit, set(status)) & unbilled)
-        if not named or COUNTER_EXAMPLE_RE.search(unit):
+        if not named:
             continue
-        if POSSIBLY_BILLED_RE.search(unit):
-            fail(f"{where}:{line}: says a call may have been billed next to {', '.join(named)}, but the "
-                 "snapshot says it is not billed")
-        elif BILLING_RE.search(unit) and not UNBILLED_RE.search(unit):
+        prose = billing_prose(COUNTER_EXAMPLE_RE.sub(" ", unit))
+        claims = charge_claims(prose, set(named))
+        if claims:
+            fail(f"{where}:{line}: says the call costs something ({claims[0]!r}) next to {', '.join(named)}, "
+                 "but the snapshot says it is not billed")
+        elif BILLING_RE.search(prose) and not UNBILLED_RE.search(prose):
             fail(f"{where}:{line}: talks about billing next to {', '.join(named)} without saying it is not "
                  "billed, but the snapshot says it is not billed")
+
+
+def billing_prose(unit: str) -> str:
+    """The words of a unit: link targets and code spans other than error codes (or ``16xxx``) are dropped."""
+    def keep(match):
+        span = match.group(0)
+        return span if ERROR_CODE_RE.search(span) or CODE_FAMILY_RE.search(span) else " "
+
+    return NOT_PROSE_RE.sub(keep, unit)
+
+
+def charge_claims(text: str, codes: set[str]) -> list[str]:
+    """The phrases in ``text`` that say a failure named by one of ``codes`` costs something.
+
+    A claim never counts when its own clause negates it ("nothing was charged", "costs no
+    credits"), nor when its clause is about another call ("a new run is billed again")
+    and names none of ``codes``. Otherwise it counts in a table row (the row is about the
+    code in its first cell), in a clause that names one of ``codes``, when it is hedged
+    ("may cost credits"), when its subject points back at the call ("it", "the call"),
+    and whenever the unit does not also say the failure is not billed. What is left — a
+    plain statement about calls in general next to "a failed run … costs nothing" — is
+    the contrast the prose is drawing, not a contradiction.
+    """
+    row = text.lstrip().startswith("|")
+    stated_unbilled = bool(UNBILLED_RE.search(text))
+    found = []
+    for match in CHARGE_CLAIM_RE.finditer(text):
+        before, after = text[:match.start()], text[match.end():]
+        breaks = list(CLAUSE_BREAK_RE.finditer(before))
+        head = before[breaks[-1].end():] if breaks else before
+        tail_break = CLAUSE_BREAK_RE.search(after)
+        clause = head + match.group(0) + (after[:tail_break.start()] if tail_break else after)
+        if NEGATION_RE.search(head + match.group(0)):
+            continue
+        names_code = bool(codes_named(clause, codes) & codes)
+        if OTHER_CALL_RE.search(clause) and not names_code:
+            continue
+        if (row or names_code or MODAL_RE.search(head + match.group(0)) or ANAPHORA_RE.search(head)
+                or not stated_unbilled):
+            found.append(" ".join(match.group(0).split()))
+    return found
 
 
 def check_error_facts() -> None:
@@ -798,7 +906,15 @@ def check_error_facts() -> None:
     if not errors_path.exists():
         fail(f"missing {ERRORS_REFERENCE}")
         return
-    for match in ERRORS_ROW_RE.finditer(read_text(errors_path)):
+    rows = list(ERRORS_ROW_RE.finditer(read_text(errors_path)))
+    # Every 5xx code and every code the snapshot says is not billed needs its row: those
+    # are the failures where the caller has to be told what happened to the credits.
+    listed = {match.group(1) for match in rows}
+    for code in sorted(code for code in status if status[code].startswith("5") or code in unbilled):
+        if code not in listed:
+            fail(f"{ERRORS_REFERENCE}: the envelope table has no row for {code} (HTTP {status[code]}"
+                 f"{', not billed' if code in unbilled else ''} in the snapshot)")
+    for match in rows:
         code, http = match.group(1), match.group(2)
         if code not in status:
             fail(f"{ERRORS_REFERENCE}: code {code} is not in the snapshot's error-code table")
