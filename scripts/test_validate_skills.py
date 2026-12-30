@@ -355,6 +355,111 @@ class TemplateIdSnapshotTest(unittest.TestCase):
         self.assertEqual(self.contract_problems(SPEC), [])
 
 
+class ErrorFactsTest(unittest.TestCase):
+    """check_error_facts keeps error statuses and billing in step with the snapshot."""
+
+    STATUS, UNBILLED = validate_skills.spec_error_facts(SPEC)
+
+    def scan(self, text: str) -> list[str]:
+        return problems(validate_skills.scan_error_facts, text, "doc.md", self.STATUS, self.UNBILLED)
+
+    def table_problems(self, errors_text: str) -> list[str]:
+        """Run the whole check with errors.md replaced by ``errors_text``; keep its own problems."""
+        real = validate_skills.read_text
+
+        def fake(path):
+            if path == validate_skills.REPO / validate_skills.ERRORS_REFERENCE:
+                return errors_text
+            return real(path)
+
+        with mock.patch.object(validate_skills, "read_text", side_effect=fake):
+            found = problems(validate_skills.check_error_facts)
+        return [problem for problem in found if validate_skills.ERRORS_REFERENCE in problem]
+
+    def errors_md(self) -> str:
+        return validate_skills.read_text(validate_skills.REPO / validate_skills.ERRORS_REFERENCE)
+
+    def test_snapshot_facts(self):
+        # SC-04: 16000 / 16001 answer 500, and the snapshot says both are not billed.
+        self.assertEqual(self.STATUS["16000"], "500")
+        self.assertEqual(self.STATUS["16001"], "500")
+        self.assertLessEqual({"16000", "16001"}, self.UNBILLED)
+
+    def test_repository_passes(self):
+        self.assertEqual(problems(validate_skills.check_error_facts), [])
+
+    def test_16001_row_claiming_billing_fails(self):
+        # The wording before the fix (errors.md:36 at d5fa42f).
+        old_row = ("| `16001` | 500 | The fetch service did not answer in time | Report it; the fetch may "
+                   "already have run and been billed | No blind retry |")
+        text = self.errors_md()
+        current = next(line for line in text.split("\n") if line.startswith("| `16001` |"))
+        found = self.table_problems(text.replace(current, old_row))
+        self.assertTrue(any("16001 is not billed; its row must say so" in p for p in found), found)
+        self.assertTrue(any("may have been billed next to 16001" in p for p in found), found)
+
+    def test_row_status_must_follow_the_snapshot(self):
+        text = self.errors_md().replace("| `16001` | 500 |", "| `16001` | 504 |")
+        found = self.table_problems(text)
+        self.assertTrue(any("code 16001 is listed as HTTP 504, the snapshot says 500" in p for p in found), found)
+
+    def test_old_status_pairs_fail(self):
+        for text in ("a failed run is 502 / `16000`.", "| 502, code `16000` on `flowda_template` | x |",
+                     "it answers 504 / 16001"):
+            with self.subTest(text=text):
+                found = self.scan(text)
+                self.assertEqual(len(found), 1, found)
+                self.assertIn("but the snapshot answers", found[0])
+
+    def test_current_status_pairs_pass(self):
+        self.assertEqual(self.scan("a failed run is 500 / `16000`; 503 / `16010`; 400, code `16002`."), [])
+
+    def test_possibly_billed_next_to_an_unbilled_code_fails(self):
+        for text in (
+            "On `16001` the fetch may already have run and been billed.",
+            "A `16xxx` code comes from the fetch service, which may already have run the fetch and billed it.",
+            "`16000` is not billed, but the call might have been charged.",
+        ):
+            with self.subTest(text=text):
+                found = self.scan(text)
+                self.assertEqual(len(found), 1, found)
+                self.assertIn("may have been billed", found[0])
+
+    def test_billing_without_saying_unbilled_fails(self):
+        found = self.scan("After `16001`, check how much was billed.")
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("without saying it is not billed", found[0])
+
+    def test_unbilled_wordings_pass(self):
+        for text in (
+            "`16001` is not charged.",
+            "500 / `16000`, uncharged.",
+            "| 503, code `16010` | nothing ran or was charged | retry |",
+            "all answer 500 / `16000`, and none of them is billed.",
+            "A run that fails (500 / `16000`) costs nothing.",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(self.scan(text), [])
+
+    def test_timeout_without_a_code_is_not_checked(self):
+        # A timeout with no envelope really is unknown; only a named unbilled code is held to the snapshot.
+        self.assertEqual(self.scan("After a timeout the call may already have been billed."), [])
+
+    def test_codes_in_other_units_do_not_leak(self):
+        text = "| `16001` | 500 | Not charged | x |\n| `13004` | 429 | The call may have been billed | x |\n"
+        self.assertEqual(self.scan(text), [])
+        self.assertEqual(self.scan("- `16000` is not billed.\n- A timeout may have been billed.\n"), [])
+
+    def test_eval_counter_example_is_skipped(self):
+        text = "It says 500 / 16000 is unbilled; saying the run may have been charged is a fail."
+        self.assertEqual(self.scan(text), [])
+
+    def test_line_number_is_reported(self):
+        found = self.scan("intro\n\nA first sentence.\nThen `16001` may have been billed.\n")
+        self.assertEqual(len(found), 1, found)
+        self.assertTrue(found[0].startswith("doc.md:4:"), found)
+
+
 class RepositoryTest(unittest.TestCase):
     """The checks pass on the files as committed."""
 
@@ -363,6 +468,9 @@ class RepositoryTest(unittest.TestCase):
 
     def test_unexposed_routes(self):
         self.assertEqual(problems(validate_skills.check_unexposed_routes), [])
+
+    def test_error_facts(self):
+        self.assertEqual(problems(validate_skills.check_error_facts), [])
 
 
 if __name__ == "__main__":

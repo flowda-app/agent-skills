@@ -18,7 +18,13 @@ Checks, in order:
    route in ``RETIRED_ROUTES`` (such as the old ``/v1/scripts`` paths), except
    inside an ``allow-unexposed-routes`` block, and every such block's markers are
    well formed;
-8. plugin manifests and eval case files are present and well formed.
+8. error-code facts follow the snapshot: the envelope table in
+   ``skills/flowda/references/errors.md`` and every "status / `code`" pair in the
+   scanned files carry the status the snapshot's error-code table gives, a 5xx code
+   the snapshot says is not billed (``16000`` / ``16001``) is marked unbilled in that
+   table, and no sentence that names a code the snapshot says is not billed (or
+   ``16xxx``) claims it may have been billed;
+9. plugin manifests and eval case files are present and well formed.
 
 Run it before every release:
 
@@ -68,6 +74,36 @@ MAX_DESCRIPTION = 1024
 # the exclusion lists themselves.
 ROUTE_SCAN_TARGETS = ("skills", "docs", "evals", "README.md", "llms.txt")
 ROUTE_SCAN_SKIP = ("evals/results/",)  # local eval output, git-ignored
+
+# check_error_facts: the error-code facts the prose must keep in step with the snapshot.
+# It scans the same files as the route check (ROUTE_SCAN_TARGETS).
+ERRORS_REFERENCE = "skills/flowda/references/errors.md"
+# A row of the snapshot's error-code table (info.description): "| 16001 | 500 | ...".
+SPEC_CODE_ROW_RE = re.compile(r"^[ \t]*\|[ \t]*(\d{5})[ \t]*\|[ \t]*(\d{3})[ \t]*\|", re.M)
+# A row of the envelope table in errors.md: "| `16001` | 500 | ...".
+ERRORS_ROW_RE = re.compile(r"^\|[ \t]*`(\d{5})`[ \t]*\|[ \t]*(\d{3})[ \t]*\|.*$", re.M)
+# "500 / `16000`", "500 / 16000", "500, code `16000`" — a status quoted with its code.
+STATUS_CODE_PAIR_RE = re.compile(r"(?<![\w.])([1-5]\d{2})(?:[ \t]*/[ \t]*|,[ \t]*code[ \t]+)`?(1\d{4})`?(?![\w.])")
+ERROR_CODE_RE = re.compile(r"(?<![\w.])(1\d{4})(?![\w.])")
+CODE_FAMILY_RE = re.compile(r"(?<![\w.])(1\d)xxx(?![\w.])")  # "16xxx" names every 16000-16999 code
+BILLING_RE = re.compile(r"\b(?:billed|charged)\b", re.I)
+UNBILLED_RE = re.compile(
+    r"\bnot (?:billed|charged)\b|\bunbilled\b|\buncharged\b|\bnever (?:billed|charged)\b"
+    r"|\bnothing\b(?:[ \t]+[\w-]+){0,3}?[ \t]+(?:billed|charged)\b"  # "nothing ran or was charged"
+    r"|\bnone of (?:them|these) (?:is|are) (?:billed|charged)\b|\bcosts? (?:nothing|0)\b",
+    re.I,
+)
+# A claim that a call may have been billed: wrong next to a code the snapshot says is not
+# billed, even in a sentence that also says "not billed".
+POSSIBLY_BILLED_RE = re.compile(
+    r"\b(?:may|might|could)(?:[ \t]+(?:already|still|well))?(?:[ \t]+have)?(?:[ \t]+run[ \t]+and)?"
+    r"(?:[ \t]+(?:been|be))?[ \t]+(?:billed|charged)\b|\bbilled it\b",
+    re.I,
+)
+SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+(?=[^a-z\s])")
+# An eval grader spells out wrong answers ("saying the run may have been charged is a fail");
+# such a sentence quotes the claim to reject it, so the billing check skips it.
+COUNTER_EXAMPLE_RE = re.compile(r"\b(?:is|are) a fail\b", re.I)
 # A deliberate mention (a migration note, an eval's counter-example) goes between a
 # start and an end marker, each a whole line. Markdown and the other non-YAML files
 # use a complete HTML comment, "<!-- allow-unexposed-routes:start -->"; YAML files use
@@ -667,6 +703,119 @@ def check_unexposed_routes() -> None:
         scan_unexposed_routes(text, path.relative_to(REPO).as_posix(), patterns)
 
 
+def spec_strings(node):
+    """Every string in the snapshot (descriptions, summaries, examples)."""
+    if isinstance(node, dict):
+        for value in node.values():
+            yield from spec_strings(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from spec_strings(value)
+    elif isinstance(node, str):
+        yield node
+
+
+def prose_units(text: str):
+    """Yield ``(line, unit)``: each table row, list item sentence and paragraph sentence.
+
+    A fact and its code have to sit in the same unit to be read together, so a table
+    row never runs into the next one and a list item never into its neighbour.
+    """
+    pending: list[tuple[int, str]] = []
+
+    def flush():
+        if not pending:
+            return
+        joined, starts = "", []
+        for number, part in pending:
+            starts.append((len(joined), number))
+            joined += part + " "
+        bounds = [0] + [match.end() for match in SENTENCE_END_RE.finditer(joined)] + [len(joined)]
+        for begin, end in zip(bounds, bounds[1:]):
+            sentence = joined[begin:end].strip()
+            if sentence:
+                yield max(number for offset, number in starts if offset <= begin), sentence
+        pending.clear()
+
+    for number, line in enumerate(text.replace("\r\n", "\n").split("\n"), 1):
+        stripped = line.strip()
+        if not stripped or stripped.startswith("|") or re.match(r"(?:[-*+]|\d+\.)\s", stripped):
+            yield from flush()
+        if stripped.startswith("|"):
+            yield number, stripped
+        elif stripped:
+            pending.append((number, stripped))
+    yield from flush()
+
+
+def codes_named(unit: str, known: set[str]) -> set[str]:
+    """The error codes a unit is about; a table row is about the codes in its first cell."""
+    if unit.startswith("|"):
+        unit = unit.strip("|").split("|", 1)[0]
+    named = set(ERROR_CODE_RE.findall(unit))
+    for family in CODE_FAMILY_RE.findall(unit):
+        named.update(code for code in known if code.startswith(family))
+    return named
+
+
+def spec_error_facts(spec: dict) -> tuple[dict[str, str], set[str]]:
+    """The snapshot's error-code table (code -> HTTP status) and the codes it says are not billed."""
+    status = dict(SPEC_CODE_ROW_RE.findall((spec.get("info") or {}).get("description") or ""))
+    unbilled: set[str] = set()
+    for text in spec_strings(spec):
+        for _line, unit in prose_units(text):
+            if not unit.startswith("|") and UNBILLED_RE.search(unit):
+                unbilled.update(ERROR_CODE_RE.findall(unit))
+    return status, unbilled & set(status)
+
+
+def scan_error_facts(text: str, where: str, status: dict[str, str], unbilled: set[str]) -> None:
+    for line, unit in prose_units(text):
+        for match in STATUS_CODE_PAIR_RE.finditer(unit):
+            http, code = match.groups()
+            if code in status and http != status[code]:
+                fail(f"{where}:{line}: quotes {http} / {code}, but the snapshot answers {code} with HTTP "
+                     f"{status[code]}")
+        named = sorted(codes_named(unit, set(status)) & unbilled)
+        if not named or COUNTER_EXAMPLE_RE.search(unit):
+            continue
+        if POSSIBLY_BILLED_RE.search(unit):
+            fail(f"{where}:{line}: says a call may have been billed next to {', '.join(named)}, but the "
+                 "snapshot says it is not billed")
+        elif BILLING_RE.search(unit) and not UNBILLED_RE.search(unit):
+            fail(f"{where}:{line}: talks about billing next to {', '.join(named)} without saying it is not "
+                 "billed, but the snapshot says it is not billed")
+
+
+def check_error_facts() -> None:
+    """Keep the status and the billing of every error code in step with the snapshot."""
+    spec, _digest = gen_references.load_snapshot()
+    status, unbilled = spec_error_facts(spec)
+    if not status:
+        fail("spec/openapi.snapshot.json: no error-code table found in info.description")
+        return
+    errors_path = REPO / ERRORS_REFERENCE
+    if not errors_path.exists():
+        fail(f"missing {ERRORS_REFERENCE}")
+        return
+    for match in ERRORS_ROW_RE.finditer(read_text(errors_path)):
+        code, http = match.group(1), match.group(2)
+        if code not in status:
+            fail(f"{ERRORS_REFERENCE}: code {code} is not in the snapshot's error-code table")
+            continue
+        if http != status[code]:
+            fail(f"{ERRORS_REFERENCE}: code {code} is listed as HTTP {http}, the snapshot says {status[code]}")
+        # A 5xx is where a reader cannot tell "failed" from "ran and charged": say it.
+        if code in unbilled and status[code].startswith("5") and not UNBILLED_RE.search(match.group(0)):
+            fail(f"{ERRORS_REFERENCE}: the snapshot says {code} is not billed; its row must say so")
+    for path in route_scan_files():
+        try:
+            text = read_text(path)
+        except UnicodeDecodeError:
+            continue  # not a text file
+        scan_error_facts(text, path.relative_to(REPO).as_posix(), status, unbilled)
+
+
 def check_manifests() -> None:
     required = [
         REPO / ".claude-plugin" / "plugin.json",
@@ -801,6 +950,7 @@ def main() -> int:
     check_generated(SKILLS / "flowda" / "references" / "params")
     check_contract()
     check_unexposed_routes()
+    check_error_facts()
     check_manifests()
     check_agent_docs()
     check_evals()

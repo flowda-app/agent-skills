@@ -201,6 +201,17 @@ claude plugin validate . --strict          # Claude Code's own plugin/skills val
   missing `-->`, the HTML form in YAML) fails as malformed. A block that is not
   closed, is nested, or mentions no such route fails too, so the allowances do not
   outlive their reason.
+- an error code's facts drift from the snapshot (the error-code table in
+  `info.description` and the descriptions that say "not billed" / "nothing was
+  charged"): a row of the envelope table in `skills/flowda/references/errors.md` has
+  another HTTP status than the snapshot, or is for a 5xx code the snapshot says is not
+  billed (today `16000` and `16001`) and does not say so; or a sentence, list item or
+  table row in the files above quotes a status with a code (`` 500 / `16000` ``,
+  `` 500, code `16000` ``) that the snapshot answers differently, or names a code the
+  snapshot says is not billed (or `16xxx`) and either hedges that the call could still
+  cost credits or mentions billing without saying it is unbilled. A timeout with no
+  envelope is not a code and stays "outcome unknown"; an eval grader sentence that
+  ends "… is a fail" quotes a wrong answer and is skipped.
 
 ## 7. When the API changes
 

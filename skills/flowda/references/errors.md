@@ -33,7 +33,7 @@ Only `flowda_account` and the three dictionaries legitimately omit the field.
 | `13003` | 402 | Credits exhausted — or, for a template run with `extract_details`, the available credits are below its start threshold | Tell the user; `details` gives the balance and when the period ends (`X-Credits-Period-End`). Below the start threshold, `details` says only this run with `extract_details` was refused: calls without `extract_details` are not affected, so the same run without it may still go through | No — nothing ran |
 | `14000` | 500 | Storage unavailable | Report it; contact flowda if it persists | Transient, but never blind |
 | `16000` | 500 | The fetch service failed. For a template run it is every data-source failure (also its rate limit or quota), a result that failed the template's check, and a run that reached its `timeout_ms` — with `extract_details`, also lookups still pending at that deadline; no `details`, no `Retry-After`, and not charged | Report it with the `request_id`. A template run can be offered again later as a new billed run (state the cost again); with `extract_details`, a larger `timeout_ms` (up to 120000) or no details makes it likelier to finish | Transient, but never blind |
-| `16001` | 500 | The fetch service did not answer in time | Report it; the fetch may already have run and been billed | No blind retry |
+| `16001` | 500 | The fetch service did not answer in time; no `details`, no `Retry-After`, and not charged | Report it with the `request_id`: nothing was charged, but the fetch may still have run on the data source's side, so offer a new call later as a new billed call (state the cost again) instead of repeating it at once | Transient, but never blind |
 | `16002` | 400 | The fetch service rejected the request | Fix what `details` names. For extract: `EXTRACTION_SELECTION_EMPTY` (`exclude_tags` removed all body text) or `EXTRACTION_OUTPUT_TOO_LARGE` (reduce `formats`); for `formats: ["json"]` also `JSON_OPTIONS_MISSING` (`json_options` omitted, or neither `schema` nor `prompt` had content) and `JSON_SCHEMA_INVALID` (the schema was rejected — the message names the position). For templates: the input does not fit the template's `params_schema` — `details` names the field, for example `The request body is invalid(asin).`; the removed `url` and `region` inputs, `type`, an explicit `null` and a duplicate key are rejected the same way | No — fix the request |
 | `16003` | 429 | The fetch service is rate limiting (not on template runs: there it is 500 / `16000`) | Reduce concurrency and back off. The fetch may have been attempted, so confirm before retrying a billed call | Transient, but never blind |
 | `16004` | 402 | The fetch service has no credits left | Contact flowda to top up; retrying cannot help | No |
@@ -52,12 +52,18 @@ is the only failure that carries `data`.
 
 The API's own advice is "retry later" for `10000`, `14000`, `16000`, `16001`,
 `16005` and `16010`, "reduce concurrency and retry" for `16003`, and "back off using
-`Retry-After`" for `13000`. But there is no idempotency key, and a `16xxx` code
+`Retry-After`" for `13000`. A failed call is not charged — the API documents `16000`
+and `16001` as not billed — but there is no idempotency key, and a `16xxx` code
 (except `16010`, flowda's own gate refusing before anything ran) comes from the fetch
-service, which may already have run the fetch and billed it. So:
+service, which may already have run the fetch: a repeat is a new call, billed again
+when it succeeds. A timeout **without** an envelope is different: the tool call or the
+connection gave up before flowda answered, so that call may still finish and be
+billed. So:
 
-- **Never retry a billed call in the same turn.** Report the platform code and the
-  `request_id`, and tell the user to check the console Logs.
+- **Never retry a billed call in the same turn.** Report the code and the
+  `request_id`, say that an error envelope (such as `16001`) means nothing was charged
+  while a timeout without one leaves it unknown, and tell the user to check the
+  console Logs.
 - **Safe to repeat:** `flowda_account`, `flowda_regions`, `flowda_search_countries`,
   `flowda_search_languages`, `flowda_templates_list`, `flowda_templates_get`.
 - **Safe to retry after fixing the cause:** a scope refusal (`12015`, nothing ran), a
