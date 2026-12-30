@@ -214,12 +214,18 @@ claude plugin validate . --strict          # Claude Code's own plugin/skills val
   - a sentence, list item or table row names such a code (or `16xxx`) and claims the
     failure costs something — any form of bill / charge / cost / fee / incur / deduct
     / debit, or a number of credits used, spent or taken — or uses billing words
-    without saying the failure is unbilled. A claim its own clause negates ("does not
-    cost", "costs no credits") is fine, and so is a clause about another call ("a new
-    run is billed again", "a successful run is charged") that names none of those
-    codes. A timeout with no envelope is not a code and stays "outcome unknown"; in an
-    eval grader, the clause that quotes a wrong answer ("saying … is a fail") is left
-    out of this check, the rest of its sentence is not.
+    without saying the failure is unbilled. A claim or billing word its own clause
+    negates ("does not cost", "costs no credits", "is free") is fine — a bare "free"
+    only for the code or failure it is said of, not "listing is free" — and so is a
+    clause about another call ("a new run is billed again", "a successful run is
+    charged") that names none of those codes — the clause that names the code is
+    always checked, "again" or not. Navigation is not a statement: a
+    Markdown link (label and target), a file name or path (`costs-and-limits.md`)
+    and a URL are left out, unless a link label is itself a claim; an aside in
+    parentheses stays in the clause around it. A timeout with no
+    envelope is not a code and stays "outcome unknown"; in an eval grader, the clause
+    that quotes a wrong answer ("saying … is a fail") is left out of this check, the
+    rest of its sentence is not.
 
 ## 7. When the API changes
 

@@ -547,9 +547,134 @@ class ErrorFactsTest(unittest.TestCase):
         self.assertEqual(self.scan(text), [])
         self.assertEqual(self.scan("- `16000` is not billed.\n- A timeout may have been billed.\n"), [])
 
-    def test_link_targets_are_not_billing_words(self):
-        self.assertEqual(self.scan("| 429 `13000` / `16003` | `references/costs-and-limits.md` |"), [])
-        self.assertEqual(self.scan("See [the limits](references/costs-and-limits.md) for `16001`."), [])
+    def test_navigation_is_not_a_billing_statement(self):
+        # A link (label and target), a reference link, a file name, a path or a URL only says where
+        # to read more: "costs" or "billing" there names a page and claims nothing about 16001.
+        for text in (
+            "| 429 `13000` / `16003` | `references/costs-and-limits.md` |",
+            "See [costs](references/costs-and-limits.md) for 16001.",
+            "See [costs](references/costs-and-limits.md) for `16001`.",
+            "See [billing guidance](docs/billing.md) for 16001.",
+            "See [the billing FAQ][billing] for `16001`.",
+            "Read costs-and-limits.md for 16001.",
+            "Read `costs-and-limits.md` for `16001`.",
+            "Details for 16001 are in docs/costs/limits.",
+            "See https://flowda.ai/docs/billing for 16001.",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(self.scan(text), [])
+
+    def test_navigation_does_not_hide_a_claim(self):
+        # Dropping the link leaves the rest of the sentence checked, and a label that is itself
+        # a claim still counts.
+        for text in (
+            "For 16001 see [costs](costs.md): the call is billed.",
+            "`16001` [may cost credits](costs.md).",
+            "Read costs-and-limits.md: 16001 costs 1 credit.",
+        ):
+            with self.subTest(text=text):
+                self.assertCostClaim(text)
+        found = self.scan("See [costs](costs.md), then check the billing record for 16001.")
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("without saying it is not billed", found[0])
+
+    def test_another_call_billed_in_its_own_clause_passes(self):
+        # The natural wordings: no "not charged" anywhere, the billing clause is about another call.
+        for text in (
+            "After 16001, a new run is billed again.",
+            "For 16001, a successful run is charged.",
+            "The failed call 16001 is free; a new call is billed.",
+            "After `16001` report the request_id; a retry is a new call and is charged when it succeeds.",
+            "On `16001` nothing ran, but another run would cost credits.",
+            "After `16001`, the next run uses 1 credit.",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(self.scan(text), [])
+
+    def test_another_call_does_not_cover_the_code_clause(self):
+        # The exemption is per clause: in the code's own clause, or with no other call named,
+        # billing words still fail.
+        for text in (
+            "16001 means a new run is billed again.",
+            "16001 may be billed again.",
+            "After 16001, a run is billed.",
+            "After 16001, the call may cost credits.",
+            "Listing is free; 16001 is billed.",
+        ):
+            with self.subTest(text=text):
+                self.assertCostClaim(text)
+        found = self.scan("After 16001, check the billing record.")
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("without saying it is not billed", found[0])
+
+    def test_free_is_an_unbilled_wording(self):
+        for text in ("16001 is free.", "`16001` is free of charge.", "A `16001` failure is always free.",
+                     "`16001` stays free; check the billing page anyway.", "`16001` comes back for free."):
+            with self.subTest(text=text):
+                self.assertEqual(self.scan(text), [])
+        # "free" only negates what it is said of.
+        for text in ("16001 is free, but it is billed.", "16001 is a free-form failure and is billed.",
+                     "Feel free to retry: 16001 is billed.", "Listing is free; 16001 is billed."):
+            with self.subTest(text=text):
+                self.assertCostClaim(text)
+        # "Listing is free" is about listing: it does not say the 16001 failure is unbilled.
+        found = self.scan("Listing is free; check the billing record after 16001.")
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("without saying it is not billed", found[0])
+
+    def test_aside_in_parentheses_stays_in_its_clause(self):
+        # A claim after an aside is still about the code before it.
+        for text in (
+            "A failed run (500 / `16000`, also when the run reaches `timeout_ms`) costs 1 credit.",
+            "A failed run (500 / `16000`) or a refused request costs 2 credits.",
+            "A run that fails (500 / `16000`; with details, lookups pending) is billed.",
+        ):
+            with self.subTest(text=text):
+                self.assertCostClaim(text)
+        self.assertEqual(
+            self.scan("A failed run (500 / `16000`, also when the run reaches `timeout_ms`) costs nothing."), [])
+
+    def test_claims_injected_into_repository_files_fail(self):
+        # Each real sentence, flipped from "costs nothing" to a charge, must be caught in place.
+        flips = (
+            ("README.md", "costs nothing. A run of", "costs 1 credit. A run of"),
+            ("skills/flowda/references/capabilities.md", "pending — and costs 0.", "pending — and costs 1 credit."),
+            ("skills/flowda/references/costs-and-limits.md", "it answers 500 / `16000` and costs nothing.",
+             "it answers 500 / `16000` and is billed."),
+            ("skills/flowda-template/SKILL.md", "- a failed run (500 / `16000`) or a refused request costs 0",
+             "- a failed run (500 / `16000`) or a refused request costs 2 credits"),
+            ("docs/install.md", "| 500, code `16000` on `flowda_template` | The data source failed",
+             "| 500, code `16000` on `flowda_template` | The run is billed; the data source failed"),
+            (validate_skills.ERRORS_REFERENCE, "nothing was charged, but the fetch may still have run",
+             "the fetch may cost credits"),
+        )
+        real = validate_skills.read_text
+        for name, before, after in flips:
+            with self.subTest(file=name):
+                path = validate_skills.REPO / name
+                self.assertIn(before, real(path))
+
+                def fake(candidate, path=path, before=before, after=after):
+                    text = real(candidate)
+                    return text.replace(before, after) if candidate == path else text
+
+                with mock.patch.object(validate_skills, "read_text", side_effect=fake):
+                    found = problems(validate_skills.check_error_facts)
+                self.assertEqual(len(found), 1, found)
+                self.assertTrue(found[0].startswith(name + ":"), found)
+                self.assertIn(self.COSTS_SOMETHING, found[0])
+
+    def test_code_at_the_end_of_a_sentence_is_read(self):
+        self.assertCostClaim("The call is billed when it ends with 16001.")
+        found = self.scan("Check the billing record after 16001.")
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("without saying it is not billed", found[0])
+        found = self.scan("It answers 502 / 16000.")
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("quotes 502 / 16000", found[0])
+        # Not codes: a longer number, or a decimal.
+        self.assertEqual(self.scan("It may cost credits after 160010 retries."), [])
+        self.assertEqual(self.scan("It may cost 16001.5 credits."), [])
 
     def test_eval_counter_example_clause_is_skipped(self):
         text = "It says 500 / 16000 is unbilled; saying the run may have been charged is a fail."
