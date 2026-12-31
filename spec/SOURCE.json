@@ -1,7 +1,6 @@
 {
-  "source": "flowda-web-openapi branch feat/scraper-acceptance-fix @ 85a3783 · internal/router/assets/developer-openapi.yaml (local file, converted to JSON; not the live document)",
-  "note": "The SC-04 change (codes 16000 / 16001 answer HTTP 500 instead of 502 / 504) is not in production yet, so this snapshot was written with `sync_contract.py --file` from the YAML of flowda-web-openapi commit 85a3783 (branch feat/scraper-acceptance-fix, based on master 69e8289), converted to JSON the way the server builds /v1/openapi.json (gopkg.in/yaml.v3 into map[string]any, then encoding/json); the same conversion of 69e8289 reproduces the previous live snapshot (sha256 7b68ae03158436aa) byte for byte. Against 69e8289 the document drops Error502 / Error504 and the 502 / 504 responses, adds Error500Upstream (16000 / 16001 examples), and adds the extract_details input note, the new is_stale wording and the scraper output field notes; the operation set is unchanged. The published document will be 85a3783 merged with the openapi dev branch and may differ: re-sync from https://openapi.flowda.ai/v1/openapi.json once it is in production; `sync_contract.py --check` should then report it up to date.",
-  "fetched_at": "2026-12-30T12:58:35+00:00",
+  "source": "https://openapi.flowda.ai/v1/openapi.json",
+  "fetched_at": "2026-12-31T06:37:32+00:00",
   "sha256": "319c5b90e3130e595aa97f05f0a8a0fc4f53e5981d7cf5bc365b129ffc14fd02",
   "openapi": "3.0.3",
   "api_version": "1.4.0",
