@@ -11,7 +11,7 @@
       "name": "flowda",
       "source": "./",
       "description": "Six Agent Skills plus the hosted flowda MCP server at https://mcp.flowda.ai/mcp.",
-      "version": "2.0.0",
+      "version": "2.0.1",
       "author": {
         "name": "Flowda"
       },
